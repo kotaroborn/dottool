@@ -19,6 +19,7 @@ canvas#gl{position:fixed;inset:0;width:100%;height:100%}
 <a href="index.html" style="position:fixed;right:12px;top:12px;z-index:2;color:#fff;background:#1b1535cc;border:1px solid #d9b56b;border-radius:8px;padding:8px 12px;font-size:13px;text-decoration:none">ドット工房へ</a>
 <div id="title">宵灯りの村</div><div id="hint">画面をドラッグで移動（PCは矢印キー）</div>
 <div id="stick"><div id="knob"></div></div>
+<div style="position:fixed;left:12px;top:56px;display:flex;gap:8px"><button id="btime" style="color:#fff;background:#1b1535cc;border:1px solid #d9b56b;border-radius:8px;padding:8px 12px;font-size:13px"></button><button id="bsky" style="color:#fff;background:#1b1535cc;border:1px solid #d9b56b;border-radius:8px;padding:8px 12px;font-size:13px"></button></div>
 <button id="talk">話す</button><div id="msg"></div><div id="err"></div>
 <script src="art.js"></script>
 <script>
@@ -30,24 +31,24 @@ function tex(c){const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);gl.te
  for(const[k,v]of[['MIN_FILTER','NEAREST'],['MAG_FILTER','NEAREST'],['WRAP_S','CLAMP_TO_EDGE'],['WRAP_T','CLAMP_TO_EDGE']])gl.texParameteri(gl.TEXTURE_2D,gl['TEXTURE_'+k],gl[v]);return t;}
 function prog(vs,fs){const p=gl.createProgram();for(const[t,s]of[[gl.VERTEX_SHADER,vs],[gl.FRAGMENT_SHADER,fs]]){const o=gl.createShader(t);gl.shaderSource(o,s);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS))throw gl.getShaderInfoLog(o);gl.attachShader(p,o);}gl.bindAttribLocation(p,0,'p');gl.bindAttribLocation(p,1,'t');gl.linkProgram(p);return p;}
 const P=prog(`attribute vec3 p;attribute vec2 t;uniform mat4 m;varying vec2 v;varying vec3 w;void main(){v=t;w=p;gl_Position=m*vec4(p,1.);}`,
-`precision mediump float;varying vec2 v;varying vec3 w;uniform sampler2D s;uniform vec4 col;uniform vec3 L[8];uniform float mode,time,shade;
+`precision mediump float;varying vec2 v;varying vec3 w;uniform sampler2D s;uniform vec4 col;uniform vec3 L[8];uniform float mode,time,shade,lamp;uniform vec3 amb;
 void main(){vec4 c=texture2D(s,v)*col;if(mode>1.5){gl_FragColor=c;return;}if(c.a<.05)discard;
- vec3 lit=vec3(.66,.58,.78)*shade;float g=0.;for(int i=0;i<8;i++){float d=distance(w,L[i]);g+=max(0.,1.-d/4.6);}
- lit+=vec3(1.,.62,.28)*min(g*g,.9)*(.95+.05*sin(time*7.));
+ vec3 lit=amb*shade;float g=0.;for(int i=0;i<8;i++){float d=distance(w,L[i]);g+=max(0.,1.-d/4.6);}
+ lit+=vec3(1.,.62,.28)*min(g*g,.9)*(.95+.05*sin(time*7.))*lamp;
  if(mode>.5){ /* 水面 */ vec2 q=floor(w.xz*32.)/32.;float a=sin(q.x*5.+sin(q.y*3.+time)*2.+time*1.6)*sin(q.y*9.-time*2.);c.rgb=mix(c.rgb,vec3(.95,.62,.5),step(.72,a)*.75)+vec3(.12,.06,.14)*sin(q.x+q.y*2.+time);}
- bool win=c.r>.98&&c.g>.95&&c.b<.9;c.rgb=win?vec3(1.,.82,.42):c.rgb*lit;
+ bool win=c.r>.98&&c.g>.95&&c.b<.9;c.rgb=win?mix(c.rgb*lit,vec3(1.,.82,.42),lamp):c.rgb*lit;
  float fog=smoothstep(13.,32.,distance(w.xz,L[7].xz+vec2(0.,0.))*0.+max(0.,-(w.z)+L[7].z));
  gl_FragColor=vec4(mix(c.rgb,vec3(.42,.28,.45),fog*.0),c.a);}`);
 const Q=prog(`attribute vec3 p;attribute vec2 t;varying vec2 v;void main(){v=t;gl_Position=vec4(p,1.);}`,
-`precision mediump float;varying vec2 v;uniform sampler2D s;uniform vec2 px;uniform float focus,time;
+`precision mediump float;varying vec2 v;uniform sampler2D s;uniform vec2 px;uniform float focus,time;uniform vec3 sky;uniform float bloom;
 void main(){float b=smoothstep(.15,.5,abs(v.y-focus));vec3 c=texture2D(s,v).rgb,sum=c,glow=vec3(0.);
  for(int i=0;i<16;i++){float a=float(i)*2.39996,r=sqrt(float(i)+.5)/4.;vec2 o=vec2(cos(a),sin(a))*r*px;
   sum+=texture2D(s,v+o*b*5.5).rgb;glow+=max(texture2D(s,v+o*18.).rgb-.68,0.);}
- c=sum/17.+glow/16.*vec3(1.7,1.3,.9);
- c+=vec3(.22,.11,.05)*smoothstep(.55,1.,v.y)*(1.-v.x*.6);
+ c=sum/17.+glow/16.*vec3(1.7,1.3,.9)*bloom;
+ c+=sky*smoothstep(.55,1.,v.y)*(1.-v.x*.6);
  c=mix(c,c*c*(3.-2.*c),.35);vec2 d=v-.5;c*=1.-dot(d,d)*.85;gl_FragColor=vec4(c,1.);}`);
-const U={};['m','col','L','mode','time','shade'].forEach(n=>U[n]=gl.getUniformLocation(P,n));
-const UQ={};['px','focus','time'].forEach(n=>UQ[n]=gl.getUniformLocation(Q,n));
+const U={};['m','col','L','mode','time','shade','lamp','amb'].forEach(n=>U[n]=gl.getUniformLocation(P,n));
+const UQ={};['px','focus','time','sky','bloom'].forEach(n=>UQ[n]=gl.getUniformLocation(Q,n));
 const buf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.enableVertexAttribArray(0);gl.enableVertexAttribArray(1);
 function verts(a){gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(a),gl.STREAM_DRAW);gl.vertexAttribPointer(0,3,gl.FLOAT,false,20,0);gl.vertexAttribPointer(1,2,gl.FLOAT,false,20,12);gl.drawArrays(gl.TRIANGLES,0,a.length/5);}
 /* 4隅 a左上 b右上 c右下 d左下 */
@@ -101,6 +102,19 @@ function start(){if(!near)return;say={n:near,i:-1};msg.style.display='block';tal
 talk.onclick=start;msg.onclick=next;
 onkeydown=e=>{keys[e.key]=1;if(e.key===' '||e.key==='Enter'){e.preventDefault();say?next():start();}if(e.key.startsWith('Arrow'))e.preventDefault();};onkeyup=e=>keys[e.key]=0;onblur=()=>{for(const k in keys)keys[k]=0};
 
+/* ---- 時間帯と天気 ---- */
+const TIMES=[{n:'朝',amb:[.93,.88,.9],lamp:.15,sky:[.2,.17,.14],sh:.5},{n:'昼',amb:[1.08,1.06,1],lamp:0,sky:[.05,.07,.09],sh:.65},{n:'夕方',amb:[.66,.58,.78],lamp:1,sky:[.22,.11,.05],sh:.75},{n:'夜',amb:[.3,.34,.58],lamp:1.15,sky:[.02,.03,.1],sh:.4}];
+const SKIES=['晴れ','くもり','雨','雪'];
+let tm=2,wx=0;try{const o=JSON.parse(localStorage.getItem('yoi_env')||'{}');if(TIMES[o.t])tm=o.t;if(SKIES[o.w])wx=o.w}catch(e){}
+const bt=document.getElementById('btime'),bw=document.getElementById('bsky');
+function label(){bt.textContent='時間：'+TIMES[tm].n;bw.textContent='天気：'+SKIES[wx];try{localStorage.setItem('yoi_env',JSON.stringify({t:tm,w:wx}))}catch(e){}}
+bt.onclick=()=>{tm=(tm+1)%4;label();bt.blur()};bw.onclick=()=>{wx=(wx+1)%4;label();bw.blur()};label();
+const drops=Array.from({length:260},()=>({x:Math.random()*16-8,z:Math.random()*20-12,y:Math.random()*8,p:Math.random()*7}));
+function weather(time){if(wx<2)return;const v=[];
+ for(const d of drops){const snow=wx===3,y=8-((d.y+time*(snow?.9:11))%8),x=me.x+d.x+(snow?Math.sin(time+d.p)*.35:0),z=me.z+d.z,w=snow?.07:.012,h=snow?.07:.28;
+  v.push(...quad([x-w,y+h,z],[x+w,y+h,z],[x+w,y-h,z],[x-w,y-h,z]));}
+ draw(wx===3?T.dot:T.white,v,{mode:2,col:wx===3?[1,1,1,.9]:[.65,.75,1,.4]});}
+
 /* ---- 描画 ---- */
 let W,H,fbo,fbt,rb;
 function resize(){const k=Math.min(devicePixelRatio||1,2);W=cv.width=Math.round(innerWidth*k*.75);H=cv.height=Math.round(innerHeight*k*.75);
@@ -124,9 +138,11 @@ function loop(ms){const time=ms/1000,dt=Math.min(.05,time-last);last=time;
   const nx=me.x+vx*3.6*dt,nz=me.z+vz*3.6*dt;if(!solid(nx,me.z))me.x=nx;if(!solid(me.x,nz))me.z=nz;me.a+=dt*8*l;}else me.a=0;
  near=npcs.find(n=>Math.hypot(n.x-me.x,n.z-me.z)<1.4)||null;talk.style.display=near&&!say?'block':'none';
  const asp=W/H,cx=Math.max(asp<1?5:9,Math.min(MW-(asp<1?5:9),me.x)),cz=Math.max(9,Math.min(MH-4,me.z));
- const m=camera(cx,cz);
+ const m=camera(cx,cz),E=TIMES[tm];
+ const dim=[1,.8,.68,.92][wx],amb=E.amb.map((v,i)=>v*dim*(wx===2&&i===2?1.12:1)),lampOn=Math.max(E.lamp,wx?.35:0),
+  sky=wx===0?E.sky:wx===3?[.14,.16,.2]:E.sky.map(v=>v*.3+.03);
  gl.bindFramebuffer(gl.FRAMEBUFFER,fbo);gl.viewport(0,0,W,H);gl.clearColor(.2,.16,.3,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
- gl.enable(gl.DEPTH_TEST);gl.disable(gl.BLEND);gl.useProgram(P);gl.uniformMatrix4fv(U.m,false,m);gl.uniform1f(U.time,time);
+ gl.enable(gl.DEPTH_TEST);gl.disable(gl.BLEND);gl.useProgram(P);gl.uniformMatrix4fv(U.m,false,m);gl.uniform1f(U.time,time);gl.uniform1f(U.lamp,lampOn);gl.uniform3fv(U.amb,amb);
  const L=lamps.map(a=>[a[0],1.4,a[1]+.2]).sort((a,b)=>Math.hypot(a[0]-me.x,a[2]-me.z)-Math.hypot(b[0]-me.x,b[2]-me.z));while(L.length<8)L.push([0,-99,0]);
  gl.uniform3fv(U.L,L.slice(0,8).flat());
  draw(T.ground,flat(-10,-10,MW+20,MH+20,-.02,.01,.01,.02,.02));
@@ -135,7 +151,7 @@ function loop(ms){const time=ms/1000,dt=Math.min(.05,time-last);last=time;
  for(const x of[12,13.92])for(let z=21;z<=24;z+=1)draw(T.white,board(x+.04,z,.12,.6),{col:[.35,.22,.15,1]});
  houses.forEach(house);
  gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);
- const shadow=(x,z,w)=>draw(T.dot,flat(x-w/2,z-w*.3,w,w*.6,.02),{mode:2,col:[0,0,0,.75]});
+ const shadow=(x,z,w)=>draw(T.dot,flat(x-w/2,z-w*.3,w,w*.6,.02),{mode:2,col:[0,0,0,wx?.35:E.sh]});
  trees.forEach(t=>shadow(t.x,t.z,2.4*t.s));shadow(me.x,me.z,1.3);npcs.forEach(n=>shadow(n.x,n.z,1.3));
  gl.depthMask(true);
  trees.forEach(t=>draw(T.tree,board(t.x,t.z,2.3*t.s,2.9*t.s)));
@@ -144,14 +160,15 @@ function loop(ms){const time=ms/1000,dt=Math.min(.05,time-last);last=time;
  npcs.forEach(n=>sprite(n.t,n.x,n.z,say&&say.n===n?n.d:0,0));
  sprite('hero',me.x,me.z,me.d,me.a?(me.a|0)%4:0);
  gl.blendFunc(gl.SRC_ALPHA,gl.ONE);gl.depthMask(false);
- lamps.forEach(a=>draw(T.dot,board(a[0],a[1]+.15,2.4,2.8),{mode:2,col:[1,.6,.25,.38]}));
- flies.forEach(f=>{const x=f.x+Math.sin(time*.4+f.p)*.8,y=f.y+Math.sin(time+f.p*3)*.25,z=f.z+Math.cos(time*.3+f.p)*.8,s=.09;
+ lamps.forEach(a=>draw(T.dot,board(a[0],a[1]+.15,2.4,2.8),{mode:2,col:[1,.6,.25,.38*Math.min(1,lampOn)]}));
+ if(wx===0&&tm>=2)flies.forEach(f=>{const x=f.x+Math.sin(time*.4+f.p)*.8,y=f.y+Math.sin(time+f.p*3)*.25,z=f.z+Math.cos(time*.3+f.p)*.8,s=.09;
   draw(T.dot,quad([x-s,y+s,z],[x+s,y+s,z],[x+s,y-s,z],[x-s,y-s,z]),{mode:2,col:[1,.93,.5,.55+.45*Math.sin(time*2+f.p)]})});
+ gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);weather(time);
  gl.depthMask(true);
  /* 後処理 */
  const fy=(m[5]*.8+m[9]*me.z+m[13])/(m[7]*.8+m[11]*me.z+m[15])*.5+.5;
  gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,W,H);gl.disable(gl.DEPTH_TEST);gl.disable(gl.BLEND);gl.useProgram(Q);
- gl.bindTexture(gl.TEXTURE_2D,fbt);gl.uniform2f(UQ.px,Math.max(1,H/900)/W,Math.max(1,H/900)/H);gl.uniform1f(UQ.focus,fy);
+ gl.bindTexture(gl.TEXTURE_2D,fbt);gl.uniform2f(UQ.px,Math.max(1,H/900)/W,Math.max(1,H/900)/H);gl.uniform1f(UQ.focus,fy);gl.uniform3fv(UQ.sky,sky);gl.uniform1f(UQ.bloom,.25+.75*Math.min(1,lampOn));
  verts([-1,-1,0,0,0, 1,-1,0,1,0, 1,1,0,1,1, -1,-1,0,0,0, 1,1,0,1,1, -1,1,0,0,1]);
  requestAnimationFrame(loop);}
 requestAnimationFrame(loop);
