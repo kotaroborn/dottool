@@ -28,6 +28,8 @@ small{color:#b4aad6}
 #house .o{position:relative;width:0;height:0;transform-style:preserve-3d}
 #house .f{position:absolute;image-rendering:pixelated;background-size:100% 100%;backface-visibility:visible}
 #anim{image-rendering:pixelated;background:#100c22;border-radius:8px;align-self:center;max-width:100%}
+input.hue{-webkit-appearance:none;appearance:none;height:22px;padding:0;border-radius:11px;background:linear-gradient(90deg,#f00,#ff0,#0f0,#0ff,#00f,#f0f,#f00)}
+input.hue::-webkit-slider-thumb{-webkit-appearance:none;width:26px;height:26px;border-radius:50%;background:#fff;border:3px solid #1b1535}
 </style></head><body>
 <div id="home" class="scr show"><h1>ドット工房</h1><div class="row"><button class="main" id="newP">＋新しいプロジェクト</button><button id="newV">サンプル素材セット</button><button id="restore">バックアップ読込</button></div><div id="plist"></div></div>
 <div id="proj" class="scr"><div class="row"><button data-go="home">‹ 一覧</button><h1 id="pname" style="flex:1;margin:0"></h1><button id="pmenu">設定</button></div>
@@ -235,7 +237,7 @@ function pickColor(){let[h,sa,v]=toHsv(color),hex=color;
  const code=el('input',{value:hex,maxLength:7,style:'width:8em',autocapitalize:'off'});
  const slider=(max,val,set)=>{const i=el('input',{type:'range',min:0,max,value:val,style:'flex:1'});i.oninput=()=>{set(+i.value);update()};return i};
  const sh=slider(359,h,x=>h=x),ss=slider(100,sa*100,x=>sa=x/100),sv=slider(100,v*100,x=>v=x/100);
- sh.style.cssText+=';accent-color:#fff;background:linear-gradient(90deg,#f00,#ff0,#0f0,#0ff,#00f,#f0f,#f00);border-radius:8px';
+ sh.className='hue';
  function update(fromCode){if(!fromCode){hex=toHex(h,sa,v);code.value=hex}next.style.background=hex;sh.value=h;ss.value=sa*100;sv.value=v*100;
   let gr=g.createLinearGradient(0,0,200,0);gr.addColorStop(0,'#fff');gr.addColorStop(1,toHex(h,1,1));g.fillStyle=gr;g.fillRect(0,0,200,150);
   gr=g.createLinearGradient(0,0,0,150);gr.addColorStop(0,'#0000');gr.addColorStop(1,'#000');g.fillStyle=gr;g.fillRect(0,0,200,150);
