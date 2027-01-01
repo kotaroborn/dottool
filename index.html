@@ -133,9 +133,34 @@ $('village').onclick=async()=>{const d={};P.assets.forEach(a=>{if(a.role&&!empty
 
 /* ---- 編集画面 ---- */
 const BASE=['#1e1222','#ffffff','#8d8796','#5a3a26','#8a5f3c','#d9c39a','#f6c9a0','#d8483f','#8e2c40','#e8933c','#ffd96b','#fffFc8','#4f7a42','#77a352','#2c5a45','#2f6f8f','#3f5d8f','#6c5391','#a8865c','#e98f7d'].map(c=>c.toLowerCase());
-let tool='pen',color=BASE[0],F=0,zoom=8,ox=0,oy=0,mirror=false,grid=true,under=true,onion=false,undo=[],redo=[],underImg=null;
+let tool='pen',color=BASE[0],F=0,zoom=8,ox=0,oy=0,mirror=false,grid=true,undo=[],redo=[],underImg=null;
 const view=$('view'),vg=view.getContext('2d');
-async function openAsset(a){A=a;F=0;undo=[];redo=[];underImg=null;if(a.under)underImg=await load(a.under);show('edit')}
+async function openAsset(a){A=a;F=0;undo=[];redo=[];underImg=null;refImg=null;if(a.under)underImg=await load(a.under);if(a.ref?.img)refImg=await load(a.ref.img);show('edit')}
+/* ---- 下敷き(透かし): サンプル / 基準コマ / 前コマ / 別の素材 / 画像 ---- */
+let refImg=null;
+const ref=()=>A.ref||(A.ref={mode:A.under?'sample':'none',frame:0,op:.35});
+const frameName=i=>A.cols===4&&A.rows===4?['下','左','右','上'][i/4|0]+(i%4+1):A.cols*A.rows>1?`${(i/A.cols|0)+1}-${i%A.cols+1}`:'この絵';
+const refName=()=>{const R=ref();return R.mode==='base'?'基準 '+frameName(R.frame):R.mode==='asset'?P.assets.find(a=>a.id===R.asset)?.name||'なし':{sample:'サンプル',prev:'前コマ',image:'画像',none:'なし'}[R.mode]};
+/* 今のコマに敷く絵を、コマと同じ大きさで返す */
+function refCanvas(){const R=ref(),[c,g]=mk(A.w,A.h);g.imageSmoothingEnabled=false;
+ if(R.mode==='sample'&&underImg)g.drawImage(underImg,(F%A.cols)*A.w,(F/A.cols|0)*A.h,A.w,A.h,0,0,A.w,A.h);
+ else if(R.mode==='base'&&F!==R.frame&&A.data[R.frame])g.drawImage(tmp(R.frame),0,0);
+ else if(R.mode==='prev'&&F>0)g.drawImage(tmp(F-1),0,0);
+ else if(R.mode==='image'&&refImg)g.drawImage(refImg,0,0,A.w,A.h);
+ else if(R.mode==='asset'){const o=P.assets.find(a=>a.id===R.asset);if(!o)return null;const i=F<o.data.length?F:0;g.drawImage(sheet(o),(i%o.cols)*o.w,(i/o.cols|0)*o.h,o.w,o.h,0,0,A.w,A.h)}
+ else return null;return c}
+function refMenu(){const R=ref(),set=o=>{Object.assign(R,o);save();close();buildEditor();draw()};
+ const op=el('input',{type:'range',min:10,max:80,value:R.op*100,style:'flex:1'});op.oninput=()=>{R.op=op.value/100;save();draw()};
+ const others=P.assets.filter(a=>a!==A&&!empty(a));const sel=el('select',{},el('option',{value:'',textContent:'別の素材を選ぶ…'}),...others.map(a=>el('option',{value:a.id,textContent:a.name})));sel.onchange=()=>sel.value&&set({mode:'asset',asset:sel.value});
+ modal(el('b',{textContent:'下敷き（今：'+refName()+'）'}),
+  btn(`いま開いている「${frameName(F)}」を基準にする`,()=>set({mode:'base',frame:F}),'main'),
+  ...(A.cols*A.rows>1?[btn('ひとつ前のコマ',()=>set({mode:'prev'}))]:[]),
+  ...(underImg?[btn('サンプル',()=>set({mode:'sample'}))]:[]),
+  ...(others.length?[sel]:[]),
+  btn('写真・画像を読み込む',()=>pickFile('image/*',f=>{const u=URL.createObjectURL(f);load(u).then(i=>{const k=Math.min(1,512/Math.max(i.width,i.height)),[c,g]=mk(Math.max(1,i.width*k|0),Math.max(1,i.height*k|0)),w=Math.min(A.w/c.width,A.h/c.height);g.drawImage(i,0,0,c.width,c.height);
+    /* 縦横比を保ってコマに収める */const[d,dg]=mk(Math.round(A.w/w),Math.round(A.h/w));dg.drawImage(c,(d.width-c.width)/2,(d.height-c.height)/2);refImg=d;set({mode:'image',img:d.toDataURL()})}).catch(()=>alert('画像を読み込めませんでした'))})),
+  btn('下敷きなし',()=>set({mode:'none'})),
+  field('濃さ',op))}
 function buildEditor(){$('aname').textContent=A.name;$('saved').textContent='';
  const n=A.cols*A.rows,dirs=A.cols===4&&A.rows===4?['下','左','右','上']:null;
  $('frames').style.display=n>1?'':'none';
@@ -143,8 +168,8 @@ function buildEditor(){$('aname').textContent=A.name;$('saved').textContent='';
  const T=(id,label)=>btn(label,()=>{tool=id;buildEditor()},tool===id?'on':'');
  const toggle=(label,v,f)=>btn(label,()=>{f();buildEditor();draw()},v?'on':'');
  $('tools').replaceChildren(T('pen','ペン'),T('erase','消しゴム'),T('fill','塗り'),T('pick','スポイト'),T('move','移動'),btn('↶',()=>hist(undo,redo)),btn('↷',()=>hist(redo,undo)),
-  toggle('左右対称',mirror,()=>mirror=!mirror),toggle('マス目',grid,()=>grid=!grid),...(underImg?[toggle('下絵',under,()=>under=!under),btn('下絵をコピー',copyUnder)]:[]),
-  ...(n>1?[toggle('前コマ透かし',onion,()=>onion=!onion),btn('前コマをコピー',()=>{if(!F)return;push();A.data[F].set(A.data[F-1]);changed()})]:[]),
+  toggle('左右対称',mirror,()=>mirror=!mirror),toggle('マス目',grid,()=>grid=!grid),btn('下敷き：'+refName(),refMenu,ref().mode!=='none'?'on':''),btn('下敷きをコピー',copyRef),
+  ...(n>1?[btn('前コマをコピー',()=>{if(!F)return;push();A.data[F].set(A.data[F-1]);changed()})]:[]),
   btn('左右反転',()=>{push();const f=A.data[F],o=f.slice();for(let y=0;y<A.h;y++)for(let x=0;x<A.w;x++)f.set(o.subarray((y*A.w+A.w-1-x)*4,(y*A.w+A.w-x)*4),(y*A.w+x)*4);changed()}),btn('全体表示',()=>{fit()}));
  const cols=[...new Set([...(P.palette||[]),...BASE])];
  const inp=el('input',{type:'color',value:color,style:'width:44px;height:32px;padding:0'});inp.onchange=()=>{color=inp.value;P.palette=[color,...(P.palette||[]).filter(c=>c!==color)].slice(0,24);if(tool!=='fill')tool='pen';save();buildEditor()};
@@ -155,8 +180,7 @@ addEventListener('resize',()=>{if($('edit').classList.contains('show'))fit()});
 const tmp=(i)=>{const[c,g]=mk(A.w,A.h);g.putImageData(new ImageData(A.data[i],A.w,A.h),0,0);return c};
 function draw(){if(!A)return;const W=view.clientWidth,H=view.clientHeight,w=A.w*zoom,h=A.h*zoom;vg.clearRect(0,0,W,H);vg.imageSmoothingEnabled=false;
  vg.fillStyle='#3a355a';vg.fillRect(ox,oy,w,h);vg.fillStyle='#454068';const cs=zoom*4;for(let y=0;y*cs<h;y++)for(let x=y%2;x*cs<w;x+=2)vg.fillRect(ox+x*cs,oy+y*cs,Math.min(cs,w-x*cs),Math.min(cs,h-y*cs));
- if(under&&underImg){vg.globalAlpha=.3;vg.drawImage(underImg,(F%A.cols)*A.w,(F/A.cols|0)*A.h,A.w,A.h,ox,oy,w,h)}
- if(onion&&F>0){vg.globalAlpha=.3;vg.drawImage(tmp(F-1),ox,oy,w,h)}
+ const rc=refCanvas();if(rc){vg.globalAlpha=ref().op;vg.drawImage(rc,ox,oy,w,h)}
  vg.globalAlpha=1;vg.drawImage(tmp(F),ox,oy,w,h);
  if(grid&&zoom>=5){vg.strokeStyle='#fff2';vg.lineWidth=.5;vg.beginPath();for(let x=0;x<=A.w;x++){vg.moveTo(ox+x*zoom,oy);vg.lineTo(ox+x*zoom,oy+h)}for(let y=0;y<=A.h;y++){vg.moveTo(ox,oy+y*zoom);vg.lineTo(ox+w,oy+y*zoom)}vg.stroke()}
  if(mirror){vg.strokeStyle='#ffd96b';vg.beginPath();vg.moveTo(ox+w/2,oy);vg.lineTo(ox+w/2,oy+h);vg.stroke()}}
@@ -168,7 +192,7 @@ function fill(x,y){const f=A.data[F],key=i=>f[i*4+3]?`${f[i*4]},${f[i*4+1]},${f[
 function push(){undo.push([F,A.data[F].slice()]);if(undo.length>60)undo.shift();redo=[]}
 function hist(from,to){const s=from.pop();if(!s)return;to.push([s[0],A.data[s[0]].slice()]);A.data[s[0]].set(s[1]);F=s[0];buildEditor();changed()}
 function changed(){if(A.status==='未着手')A.status='作業中';save();draw()}
-function copyUnder(){push();A.data[F]=split(underImg,A.w,A.h,A.cols,A.rows)[F];changed()}
+function copyRef(){const c=refCanvas();if(!c){alert('このコマに写せる下敷きがありません');return}if(A.data[F].some((v,i)=>i%4===3&&v)&&!confirm('今のコマを下敷きの絵で上書きしますか？'))return;push();A.data[F].set(c.getContext('2d').getImageData(0,0,A.w,A.h).data);changed()}
 /* 1本指で描く・2本指で拡大と移動 */
 const pts=new Map();let stroke=null,gest=null,multi=false;
 const pos=e=>{const r=view.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]};
