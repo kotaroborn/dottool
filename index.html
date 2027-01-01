@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>ドット工房</title>
+<link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="theme-color" content="#1b1535">
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:#1b1535;color:#eee;font:14px sans-serif;overscroll-behavior:none;user-select:none;-webkit-user-select:none}
+button,select,input,textarea{font:inherit;color:#fff;background:#332a5c;border:1px solid #6a5ca0;border-radius:8px;padding:8px 10px}
+button.on{background:#d9a441;color:#1b1535;border-color:#ffe2a0}
+button.main{background:#3f7d6a}button.warn{background:#7a2f45}
+.scr{display:none;height:100%;padding:env(safe-area-inset-top) 10px env(safe-area-inset-bottom);overflow:auto}
+.scr.show{display:flex;flex-direction:column;gap:8px}
+.row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+h1{font-size:18px;margin:10px 0 0;color:#ffe2a0}
+.card{background:#261f47;border-radius:10px;padding:10px;display:flex;gap:10px;align-items:center}
+.card .grow{flex:1;min-width:0;word-break:break-all}
+.card img{width:52px;height:52px;object-fit:contain;image-rendering:pixelated;background:#100c22;border-radius:6px}
+small{color:#b4aad6}
+#stage{flex:1;min-height:180px;position:relative;overflow:hidden;background:#100c22;border-radius:10px;touch-action:none}
+#stage canvas{position:absolute;inset:0;width:100%;height:100%}
+.strip{display:flex;gap:6px;overflow-x:auto;flex:none;padding-bottom:2px}.strip>*{flex:none}
+#pal button{width:32px;height:32px;padding:0;border-width:2px}#pal button.on{border-color:#fff;transform:scale(1.12)}
+#modal{position:fixed;inset:0;background:#000a;display:none;align-items:center;justify-content:center;padding:16px;z-index:5}
+#modal>div{background:#261f47;border-radius:12px;padding:14px;width:100%;max-width:420px;max-height:90%;overflow:auto;display:flex;flex-direction:column;gap:8px}
+#house{height:230px;perspective:700px;display:flex;align-items:center;justify-content:center;touch-action:none;overflow:hidden}
+#house .o{position:relative;width:0;height:0;transform-style:preserve-3d}
+#house .f{position:absolute;image-rendering:pixelated;background-size:100% 100%;backface-visibility:visible}
+#anim{image-rendering:pixelated;background:#100c22;border-radius:8px;align-self:center;max-width:100%}
+</style></head><body>
+<div id="home" class="scr show"><h1>ドット工房</h1><div class="row"><button class="main" id="newP">＋新しいプロジェクト</button><button id="newV">村の素材セット</button><button id="restore">バックアップ読込</button></div><div id="plist"></div></div>
+<div id="proj" class="scr"><div class="row"><button data-go="home">‹ 一覧</button><h1 id="pname" style="flex:1;margin:0"></h1><button id="pmenu">設定</button></div>
+ <div id="pmeta"></div><div class="row"><button class="main" id="newA">＋素材</button><button id="zip">PNGを全部出力</button><button id="backup">バックアップ</button><button id="village">村で試す</button></div><div id="alist"></div></div>
+<div id="edit" class="scr">
+ <div class="row"><button id="back">‹ 戻る</button><span id="aname" style="flex:1"></span><small id="saved"></small><button id="amenu">出力・設定</button></div>
+ <div class="strip" id="frames"></div>
+ <div id="stage"><canvas id="view"></canvas></div>
+ <div class="strip" id="tools"></div>
+ <div class="strip" id="pal"></div>
+</div>
+<div id="modal"><div id="mbody"></div></div>
+<input type="file" id="file" hidden>
+<script src="art.js"></script>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const el=(tag,props={},...kids)=>{const e=Object.assign(document.createElement(tag),props);e.append(...kids);return e};
+const btn=(t,f,cls='')=>el('button',{textContent:t,onclick:f,className:cls});
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+const today=()=>new Date().toLocaleDateString('ja-JP');
+
+/* ---- 保存 (IndexedDB) ---- */
+let db,projects=[],P=null,A=null;
+const open=()=>new Promise((ok,ng)=>{const q=indexedDB.open('dotkobo',1);q.onupgradeneeded=()=>q.result.createObjectStore('p',{keyPath:'id'});q.onsuccess=()=>ok(q.result);q.onerror=()=>ng(q.error)});
+function tx(mode,fn){return new Promise((ok,ng)=>{const t=db.transaction('p',mode),r=fn(t.objectStore('p'));t.oncomplete=()=>ok(r.result);t.onerror=t.onabort=()=>ng(t.error)})}
+let timer=null,dirty=null;
+function save(){P.updated=Date.now();dirty=P;$('saved').textContent='…';clearTimeout(timer);timer=setTimeout(flush,400)}
+async function flush(){clearTimeout(timer);const p=dirty;if(!p)return;dirty=null;try{await tx('readwrite',s=>s.put(p));$('saved').textContent='保存済'}catch(e){dirty=p;$('saved').textContent='保存失敗';alert('保存できませんでした。バックアップを出力してください。')}}
+addEventListener('visibilitychange',flush);addEventListener('pagehide',flush);
+
+/* ---- 画面と共通部品 ---- */
+function show(n){document.querySelectorAll('.scr').forEach(e=>e.classList.toggle('show',e.id===n));if(n==='home')renderHome();if(n==='proj')renderProj();if(n==='edit'){buildEditor();requestAnimationFrame(fit)}}
+document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>show(b.dataset.go));
+let mtimer=null;
+function modal(...kids){clearInterval(mtimer);$('mbody').replaceChildren(...kids,btn('閉じる',close));$('modal').style.display='flex'}
+function close(){clearInterval(mtimer);$('modal').style.display='none'}
+const field=(label,input)=>el('label',{className:'row'},el('span',{textContent:label,style:'width:6em'}),input);
+function pickFile(accept,cb){const f=$('file');f.accept=accept;f.value='';f.onchange=()=>f.files[0]&&cb(f.files[0]);f.click()}
+async function share(blob,name){const file=new File([blob],name,{type:blob.type});
+ if(navigator.canShare&&navigator.canShare({files:[file]})){try{await navigator.share({files:[file]});return}catch(e){if(e.name==='AbortError')return}}
+ const u=URL.createObjectURL(blob);modal(el('p',{textContent:name}),el('a',{href:u,download:name,textContent:'ここをタップして保存',style:'color:#ffe2a0;font-size:16px'}))}
+const safe=s=>s.replace(/[\\/:*?"<>|]/g,'_')||'noname';
+
+/* ---- 素材データ ---- */
+const PRESETS=[['タイル 32×32',32,32,1,1],['タイル 16×16',16,16,1,1],['キャラ 4方向×4コマ (24×32)',24,32,4,4],['キャラ 1枚 (32×48)',32,48,1,1],['壁・屋根 96×64',96,64,1,1],['アイテム 24×24',24,24,1,1],['自由サイズ',64,64,1,1]];
+const VILLAGE=[['wall','正面の壁',()=>wall(true)],['side','横の壁',()=>wall(false)],['red','屋根(赤)',()=>roof('#a8434a','#cf6459','#6e2a3c')],['blue','屋根(青)',()=>roof('#3f5d8f','#5c80ad','#2a3a63')],['grass','草タイル',()=>cut(0,0)],['path','道タイル',()=>cut(12,2)],['tree','木',tree],['lamp','街灯',lamp],['hero','主人公',()=>frames(HERO)],['elder','村長',()=>frames(ELDER)],['girl','ミナ',()=>frames(GIRL)]];
+let groundCache;function cut(x,z){groundCache=groundCache||ground();const[c,g]=mk(32,32);g.drawImage(groundCache,x*32,z*32,32,32,0,0,32,32);return c}
+function sheet(a){const[c,g]=mk(a.w*a.cols,a.h*a.rows);const d=g.createImageData(c.width,c.height);
+ a.data.forEach((fr,i)=>{const ox=(i%a.cols)*a.w,oy=(i/a.cols|0)*a.h;for(let y=0;y<a.h;y++)d.data.set(fr.subarray(y*a.w*4,(y+1)*a.w*4),((oy+y)*c.width+ox)*4)});g.putImageData(d,0,0);return c}
+function split(img,w,h,cols,rows){const[c,g]=mk(w*cols,h*rows);g.imageSmoothingEnabled=false;g.drawImage(img,0,0,c.width,c.height);
+ return Array.from({length:cols*rows},(_,i)=>new Uint8ClampedArray(g.getImageData((i%cols)*w,(i/cols|0)*h,w,h).data))}
+const blank=(w,h,n)=>Array.from({length:n},()=>new Uint8ClampedArray(w*h*4));
+const empty=a=>a.data.every(f=>f.every((v,i)=>i%4!==3||!v));
+const asset=(name,w,h,cols,rows)=>({id:uid(),name,w,h,cols,rows,status:'未着手',data:blank(w,h,cols*rows)});
+const STATUS=['未着手','作業中','完成'];
+
+/* ---- プロジェクト一覧 ---- */
+function renderHome(){$('plist').replaceChildren(...projects.sort((a,b)=>b.updated-a.updated).map(p=>{
+ const done=p.assets.filter(a=>a.status==='完成').length;
+ return el('div',{className:'card',style:'margin-bottom:8px',onclick:()=>{P=p;show('proj')}},el('div',{className:'grow'},el('b',{textContent:p.name}),el('br'),el('small',{textContent:`素材${p.assets.length}・完成${done}　更新 ${new Date(p.updated).toLocaleDateString('ja-JP')}`})),el('span',{textContent:'›'}))}));
+ if(!projects.length)$('plist').append(el('p',{textContent:'プロジェクトはまだありません。「村の素材セット」を選ぶと、試作の村の素材を下絵つきで描けます。'}))}
+function addProject(p){projects.push(p);P=p;save();flush();show('proj')}
+$('newP').onclick=()=>{const n=prompt('プロジェクト名','新しいゲーム');if(n)addProject({id:uid(),name:n,memo:'',assets:[],palette:[],updated:Date.now()})};
+$('newV').onclick=()=>addProject({id:uid(),name:'宵灯りの村',memo:'',palette:[],updated:Date.now(),assets:VILLAGE.map(([role,name,make])=>{const c=make(),ch=['hero','elder','girl'].includes(role);
+ const a=asset(name,ch?24:c.width,ch?32:c.height,ch?4:1,ch?4:1);a.role=role;a.under=c.toDataURL();return a})});
+$('restore').onclick=()=>pickFile('.json,application/json',async f=>{try{const p=JSON.parse(await f.text());p.assets.forEach(a=>{const img=a.png;a.png=null;a._png=img});
+ for(const a of p.assets){const i=await load(a._png);a.data=split(i,a.w,a.h,a.cols,a.rows);delete a._png;delete a.png}p.id=uid();p.updated=Date.now();addProject(p)}catch(e){alert('読み込めませんでした')}});
+const load=src=>new Promise((ok,ng)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=ng;i.src=src});
+
+/* ---- プロジェクト画面 ---- */
+function renderProj(){$('pname').textContent=P.name;
+ const memo=el('textarea',{value:P.memo||'',placeholder:'メモ・やること',rows:2,style:'width:100%'});memo.oninput=()=>{P.memo=memo.value;save()};$('pmeta').replaceChildren(memo);
+ $('village').style.display=P.assets.some(a=>a.role)?'':'none';
+ $('alist').replaceChildren(...P.assets.map(a=>{const img=el('img',{src:empty(a)&&a.under?a.under:sheet(a).toDataURL(),style:empty(a)?'opacity:.35':''});
+  const st=btn(a.status,e=>{e.stopPropagation();a.status=STATUS[(STATUS.indexOf(a.status)+1)%3];save();renderProj()},a.status==='完成'?'main':'');
+  return el('div',{className:'card',style:'margin-bottom:8px',onclick:()=>openAsset(a)},img,el('div',{className:'grow'},el('b',{textContent:a.name}),el('br'),el('small',{textContent:`${a.w}×${a.h}`+(a.cols*a.rows>1?`　${a.cols}コマ×${a.rows}段`:'')})),st)}))}
+$('pmenu').onclick=()=>modal(btn('名前を変更',()=>{const n=prompt('プロジェクト名',P.name);if(n){P.name=n;save();renderProj();close()}}),
+ btn('複製',()=>{const p=structuredClone(P);p.id=uid();p.name+=' のコピー';p.updated=Date.now();close();addProject(p)}),
+ btn('プロジェクトを削除',async()=>{if(!confirm(`「${P.name}」を削除しますか？元に戻せません`))return;clearTimeout(timer);dirty=null;await tx('readwrite',s=>s.delete(P.id));projects=projects.filter(p=>p!==P);close();show('home')},'warn'));
+$('newA').onclick=()=>{const name=el('input',{value:'素材'+(P.assets.length+1)}),sel=el('select',{},...PRESETS.map((p,i)=>el('option',{value:i,textContent:p[0]})));
+ const num=v=>el('input',{type:'number',value:v,min:1,style:'width:5em'}),w=num(32),h=num(32),c=num(1),r=num(1);
+ sel.onchange=()=>{const p=PRESETS[sel.value];w.value=p[1];h.value=p[2];c.value=p[3];r.value=p[4]};
+ modal(el('b',{textContent:'新しい素材'}),field('名前',name),field('種類',sel),field('幅',w),field('高さ',h),field('横のコマ',c),field('縦の段',r),
+  btn('作成',()=>{const v=(i,m)=>Math.max(1,Math.min(m,+i.value|0));const a=asset(name.value||'素材',v(w,256),v(h,256),v(c,8),v(r,8));P.assets.push(a);save();close();openAsset(a)},'main'),
+  btn('PNGを読み込んで作成',()=>pickFile('image/*',async f=>{const i=await load(URL.createObjectURL(f)),cols=Math.max(1,Math.min(8,+c.value|0)),rows=Math.max(1,Math.min(8,+r.value|0)),fw=i.width/cols|0,fh=i.height/rows|0;
+   if(fw<1||fh<1||fw>256||fh>256){alert('1コマは256×256までです');return}const a=asset(name.value||'素材',fw,fh,cols,rows);a.data=split(i,fw,fh,cols,rows);P.assets.push(a);save();close();openAsset(a)})))};
+const png=(a,k=1)=>new Promise(ok=>{const s=sheet(a),[c,g]=mk(s.width*k,s.height*k);g.imageSmoothingEnabled=false;g.drawImage(s,0,0,c.width,c.height);c.toBlob(ok,'image/png')});
+/* 無圧縮ZIP */
+const CRC=Array.from({length:256},(_,n)=>{for(let k=0;k<8;k++)n=n&1?0xedb88320^(n>>>1):n>>>1;return n>>>0});
+function zip(files){const enc=new TextEncoder(),parts=[],dir=[];let off=0,dl=0;
+ const head=a=>{const out=[];for(const[v,n]of a)for(let i=0;i<n;i++)out.push(v>>>8*i&255);return new Uint8Array(out)};
+ for(const[name,d]of files){const n=enc.encode(name);let c=~0;for(const b of d)c=CRC[(c^b)&255]^(c>>>8);c=~c>>>0;
+  const com=[[20,2],[0x800,2],[0,2],[0,2],[33,2],[c,4],[d.length,4],[d.length,4],[n.length,2],[0,2]];
+  const l=head([[0x04034b50,4],...com]);parts.push(l,n,d);const e=head([[0x02014b50,4],[20,2],...com,[0,2],[0,2],[0,2],[0,4],[off,4]]);dir.push(e,n);off+=l.length+n.length+d.length;dl+=e.length+n.length}
+ return new Blob([...parts,...dir,head([[0x06054b50,4],[0,2],[0,2],[files.length,2],[files.length,2],[dl,4],[off,4],[0,2]])],{type:'application/zip'})}
+/* 共有ボタンはタップ直後でないと開かないので、準備してからもう一度押す */
+const ready=(blob,name)=>modal(el('p',{textContent:name+' の準備ができました'}),btn('保存・共有',()=>share(blob,name),'main'));
+$('zip').onclick=async()=>{const files=[],used={};for(const a of P.assets){if(empty(a))continue;let n=safe(a.name);used[n]=(used[n]||0)+1;if(used[n]>1)n+='_'+used[n];files.push([n+'.png',new Uint8Array(await(await png(a)).arrayBuffer())])}
+ files.length?ready(zip(files),safe(P.name)+'.zip'):alert('描いた素材がまだありません')};
+$('backup').onclick=()=>{const p={...P,assets:P.assets.map(a=>{const{data,...o}=a;return{...o,png:sheet(a).toDataURL()}})};ready(new Blob([JSON.stringify(p)],{type:'application/json'}),safe(P.name)+'_backup.json')};
+$('village').onclick=async()=>{const d={};P.assets.forEach(a=>{if(a.role&&!empty(a))d[a.role]=sheet(a).toDataURL()});try{localStorage.setItem('yoi_art',JSON.stringify(d))}catch(e){alert('村に反映できませんでした');return}await flush();location.href='game.html'};
+
+/* ---- 編集画面 ---- */
+const BASE=['#1e1222','#ffffff','#8d8796','#5a3a26','#8a5f3c','#d9c39a','#f6c9a0','#d8483f','#8e2c40','#e8933c','#ffd96b','#fffFc8','#4f7a42','#77a352','#2c5a45','#2f6f8f','#3f5d8f','#6c5391','#a8865c','#e98f7d'].map(c=>c.toLowerCase());
+let tool='pen',color=BASE[0],F=0,zoom=8,ox=0,oy=0,mirror=false,grid=true,under=true,onion=false,undo=[],redo=[],underImg=null;
+const view=$('view'),vg=view.getContext('2d');
+async function openAsset(a){A=a;F=0;undo=[];redo=[];underImg=null;if(a.under)underImg=await load(a.under);show('edit')}
+function buildEditor(){$('aname').textContent=A.name;$('saved').textContent='';
+ const n=A.cols*A.rows,dirs=A.cols===4&&A.rows===4?['下','左','右','上']:null;
+ $('frames').style.display=n>1?'':'none';
+ $('frames').replaceChildren(...(n>1?[btn('▶再生',play),...Array.from({length:n},(_,i)=>btn(dirs?dirs[i/4|0]+(i%4+1):`${(i/A.cols|0)+1}-${i%A.cols+1}`,()=>{F=i;buildEditor();draw()},i===F?'on':''))]:[]));
+ const T=(id,label)=>btn(label,()=>{tool=id;buildEditor()},tool===id?'on':'');
+ const toggle=(label,v,f)=>btn(label,()=>{f();buildEditor();draw()},v?'on':'');
+ $('tools').replaceChildren(T('pen','ペン'),T('erase','消しゴム'),T('fill','塗り'),T('pick','スポイト'),T('move','移動'),btn('↶',()=>hist(undo,redo)),btn('↷',()=>hist(redo,undo)),
+  toggle('左右対称',mirror,()=>mirror=!mirror),toggle('マス目',grid,()=>grid=!grid),...(underImg?[toggle('下絵',under,()=>under=!under),btn('下絵をコピー',copyUnder)]:[]),
+  ...(n>1?[toggle('前コマ透かし',onion,()=>onion=!onion),btn('前コマをコピー',()=>{if(!F)return;push();A.data[F].set(A.data[F-1]);changed()})]:[]),
+  btn('左右反転',()=>{push();const f=A.data[F],o=f.slice();for(let y=0;y<A.h;y++)for(let x=0;x<A.w;x++)f.set(o.subarray((y*A.w+A.w-1-x)*4,(y*A.w+A.w-x)*4),(y*A.w+x)*4);changed()}),btn('全体表示',()=>{fit()}));
+ const cols=[...new Set([...(P.palette||[]),...BASE])];
+ const inp=el('input',{type:'color',value:color,style:'width:44px;height:32px;padding:0'});inp.onchange=()=>{color=inp.value;P.palette=[color,...(P.palette||[]).filter(c=>c!==color)].slice(0,24);if(tool!=='fill')tool='pen';save();buildEditor()};
+ $('pal').replaceChildren(inp,...cols.map(c=>el('button',{style:'background:'+c,className:c===color?'on':'',onclick:()=>{color=c;if(tool==='erase'||tool==='pick')tool='pen';buildEditor()}})))}
+function fit(){const r=$('stage').getBoundingClientRect(),k=devicePixelRatio||1;view.width=r.width*k;view.height=r.height*k;vg.setTransform(k,0,0,k,0,0);
+ zoom=Math.max(1,Math.min((r.width-16)/A.w,(r.height-16)/A.h));ox=(r.width-A.w*zoom)/2;oy=(r.height-A.h*zoom)/2;draw()}
+addEventListener('resize',()=>{if($('edit').classList.contains('show'))fit()});
+const tmp=(i)=>{const[c,g]=mk(A.w,A.h);g.putImageData(new ImageData(A.data[i],A.w,A.h),0,0);return c};
+function draw(){if(!A)return;const W=view.clientWidth,H=view.clientHeight,w=A.w*zoom,h=A.h*zoom;vg.clearRect(0,0,W,H);vg.imageSmoothingEnabled=false;
+ vg.fillStyle='#3a355a';vg.fillRect(ox,oy,w,h);vg.fillStyle='#454068';const cs=zoom*4;for(let y=0;y*cs<h;y++)for(let x=y%2;x*cs<w;x+=2)vg.fillRect(ox+x*cs,oy+y*cs,Math.min(cs,w-x*cs),Math.min(cs,h-y*cs));
+ if(under&&underImg){vg.globalAlpha=.3;vg.drawImage(underImg,(F%A.cols)*A.w,(F/A.cols|0)*A.h,A.w,A.h,ox,oy,w,h)}
+ if(onion&&F>0){vg.globalAlpha=.3;vg.drawImage(tmp(F-1),ox,oy,w,h)}
+ vg.globalAlpha=1;vg.drawImage(tmp(F),ox,oy,w,h);
+ if(grid&&zoom>=5){vg.strokeStyle='#fff2';vg.lineWidth=.5;vg.beginPath();for(let x=0;x<=A.w;x++){vg.moveTo(ox+x*zoom,oy);vg.lineTo(ox+x*zoom,oy+h)}for(let y=0;y<=A.h;y++){vg.moveTo(ox,oy+y*zoom);vg.lineTo(ox+w,oy+y*zoom)}vg.stroke()}
+ if(mirror){vg.strokeStyle='#ffd96b';vg.beginPath();vg.moveTo(ox+w/2,oy);vg.lineTo(ox+w/2,oy+h);vg.stroke()}}
+const rgb=c=>[1,3,5].map(i=>parseInt(c.slice(i,i+2),16));
+function put(x,y){const f=A.data[F],v=tool==='erase'?[0,0,0,0]:[...rgb(color),255];for(const px of mirror?[x,A.w-1-x]:[x])if(px>=0&&y>=0&&px<A.w&&y<A.h)f.set(v,(y*A.w+px)*4)}
+function line(a,b){let[x,y]=a;const[x1,y1]=b,dx=Math.abs(x1-x),dy=-Math.abs(y1-y),sx=x<x1?1:-1,sy=y<y1?1:-1;let e=dx+dy;for(;;){put(x,y);if(x===x1&&y===y1)break;const e2=2*e;if(e2>=dy){e+=dy;x+=sx}if(e2<=dx){e+=dx;y+=sy}}}
+function fill(x,y){const f=A.data[F],key=i=>f[i*4+3]?`${f[i*4]},${f[i*4+1]},${f[i*4+2]},${f[i*4+3]}`:'0',from=key(y*A.w+x),v=[...rgb(color),255];if(from===v.join())return;
+ const st=[y*A.w+x];while(st.length){const i=st.pop();if(key(i)!==from)continue;f.set(v,i*4);const px=i%A.w;if(px)st.push(i-1);if(px<A.w-1)st.push(i+1);if(i>=A.w)st.push(i-A.w);if(i<A.w*(A.h-1))st.push(i+A.w)}}
+function push(){undo.push([F,A.data[F].slice()]);if(undo.length>60)undo.shift();redo=[]}
+function hist(from,to){const s=from.pop();if(!s)return;to.push([s[0],A.data[s[0]].slice()]);A.data[s[0]].set(s[1]);F=s[0];buildEditor();changed()}
+function changed(){if(A.status==='未着手')A.status='作業中';save();draw()}
+function copyUnder(){push();A.data[F]=split(underImg,A.w,A.h,A.cols,A.rows)[F];changed()}
+/* 1本指で描く・2本指で拡大と移動 */
+const pts=new Map();let stroke=null,gest=null,multi=false;
+const pos=e=>{const r=view.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]};
+const cell=p=>[Math.floor((p[0]-ox)/zoom),Math.floor((p[1]-oy)/zoom)];
+view.onpointerdown=e=>{view.setPointerCapture(e.pointerId);const p=pos(e);pts.set(e.pointerId,p);
+ if(pts.size===2){if(stroke&&stroke.before){A.data[F].set(stroke.before);undo.pop()}stroke=null;multi=true;const[a,b]=[...pts.values()];gest={d:Math.hypot(a[0]-b[0],a[1]-b[1]),m:[(a[0]+b[0])/2,(a[1]+b[1])/2]};draw();return}
+ if(multi||pts.size>2)return;const c=cell(p),[x,y]=c,inside=x>=0&&y>=0&&x<A.w&&y<A.h;stroke={last:c,p};
+ if(tool==='pen'||tool==='erase'){stroke.before=A.data[F].slice();push();put(x,y)}
+ else if(tool==='fill'&&inside){push();fill(x,y)}
+ else if(tool==='pick'&&inside){const f=A.data[F],i=(y*A.w+x)*4;if(f[i+3]){color='#'+[0,1,2].map(k=>f[i+k].toString(16).padStart(2,'0')).join('');tool='pen';buildEditor()}}
+ draw()};
+view.onpointermove=e=>{if(!pts.has(e.pointerId))return;const p=pos(e);pts.set(e.pointerId,p);
+ if(gest&&pts.size===2){const[a,b]=[...pts.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1]),m=[(a[0]+b[0])/2,(a[1]+b[1])/2],z=Math.max(1,Math.min(80,zoom*d/(gest.d||1))),k=z/zoom;
+  ox=m[0]-(gest.m[0]-ox)*k;oy=m[1]-(gest.m[1]-oy)*k;zoom=z;gest={d,m};draw();return}
+ if(!stroke)return;if(tool==='move'){ox+=p[0]-stroke.p[0];oy+=p[1]-stroke.p[1];stroke.p=p}
+ else if(tool==='pen'||tool==='erase'){const c=cell(p);line(stroke.last,c);stroke.last=c}draw()};
+view.onpointerup=view.onpointercancel=e=>{pts.delete(e.pointerId);if(pts.size<2)gest=null;if(!pts.size){if(stroke&&['pen','erase','fill'].includes(tool))changed();stroke=null;multi=false}};
+$('back').onclick=()=>{flush();show('proj')};
+function play(){const cv=el('canvas',{id:'anim',width:A.w,height:A.h}),k=Math.max(1,Math.min(8,240/Math.max(A.w,A.h)|0));cv.style.width=A.w*k+'px';let row=F/A.cols|0,i=0;
+ const rows=Array.from({length:A.rows},(_,r)=>btn(A.rows===4&&A.cols===4?['下','左','右','上'][r]:`${r+1}段目`,()=>row=r));
+ modal(cv,el('div',{className:'row'},...rows));const g=cv.getContext('2d');const tick=()=>{g.clearRect(0,0,A.w,A.h);g.drawImage(tmp(row*A.cols+i++%A.cols),0,0)};tick();mtimer=setInterval(tick,180)}
+/* 家の立体プレビュー */
+function house3d(){const url=role=>{const a=P.assets.find(x=>x.role===role);return!a?'':empty(a)?a.under:sheet(a).toDataURL()};
+ const o=el('div',{className:'o'}),box=el('div',{id:'house'},o);const W=160,H=75,D=110,RH=62;
+ const face=(w,h,img,tf)=>{const f=el('div',{className:'f'});f.style.cssText=`width:${w}px;height:${h}px;left:${-w/2}px;top:${-h/2}px;background-image:url(${img});transform:${tf}`;o.append(f)};
+ face(W,H,url('wall'),`translateZ(${D/2}px)`);face(W,H,url('wall'),`rotateY(180deg) translateZ(${D/2}px)`);
+ for(const s of[90,-90])face(D,H,url('side'),`rotateY(${s}deg) translateZ(${W/2}px)`);
+ const len=Math.hypot(RH,D/2),ang=Math.atan2(D/2,RH)*180/Math.PI,y=-H/2-RH/2;
+ face(W+14,len,url('red'),`translate3d(0,${y}px,${D/4}px) rotateX(${ang}deg)`);face(W+14,len,url('red'),`translate3d(0,${y}px,${-D/4}px) rotateY(180deg) rotateX(${ang}deg)`);
+ for(const s of[90,-90]){const f=el('div',{className:'f'});f.style.cssText=`width:${D}px;height:${RH}px;left:${-D/2}px;top:${-RH/2}px;background:#b89e7a;clip-path:polygon(50% 0,100% 100%,0 100%);transform:translateY(${y}px) rotateY(${s}deg) translateZ(${W/2}px)`;o.append(f)}
+ let r=-30,lx=null;const turn=()=>o.style.transform=`translateY(30px) rotateX(-22deg) rotateY(${r}deg)`;turn();
+ box.onpointerdown=e=>{lx=e.clientX;box.setPointerCapture(e.pointerId)};box.onpointermove=e=>{if(lx===null)return;r+=(e.clientX-lx)*.8;lx=e.clientX;turn()};box.onpointerup=()=>lx=null;
+ modal(el('small',{textContent:'横になぞると回転'}),box)}
+$('amenu').onclick=()=>{const name=el('input',{value:A.name});name.onchange=()=>{A.name=name.value||A.name;$('aname').textContent=A.name;save()};
+ const out=k=>btn(`PNG ${k}倍`,async()=>ready(await png(A,k),safe(A.name)+(k>1?`@${k}x`:'')+'.png'));
+ modal(field('名前',name),el('div',{className:'row'},out(1),out(2),out(4)),
+  ...(['wall','side','red'].includes(A.role)?[btn('家を立体で見る',house3d)]:[]),
+  btn('PNGをこの素材に読み込む',()=>pickFile('image/*',async f=>{const i=await load(URL.createObjectURL(f));A.data=split(i,A.w,A.h,A.cols,A.rows);undo=[];redo=[];changed();close()})),
+  btn('複製',()=>{const a=structuredClone(A);a.id=uid();a.name+=' のコピー';delete a.role;P.assets.push(a);save();close();openAsset(a)}),
+  btn('この素材を削除',()=>{if(!confirm(`「${A.name}」を削除しますか？`))return;P.assets=P.assets.filter(a=>a!==A);save();close();show('proj')},'warn'))};
+
+(async()=>{try{db=await open();projects=await tx('readonly',s=>s.getAll())}catch(e){alert('この環境では保存が使えません')}renderHome();
+ navigator.storage?.persist?.();if('serviceWorker'in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js')})();
+</script></body></html>
