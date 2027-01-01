@@ -29,9 +29,9 @@ small{color:#b4aad6}
 #house .f{position:absolute;image-rendering:pixelated;background-size:100% 100%;backface-visibility:visible}
 #anim{image-rendering:pixelated;background:#100c22;border-radius:8px;align-self:center;max-width:100%}
 </style></head><body>
-<div id="home" class="scr show"><h1>ドット工房</h1><div class="row"><button class="main" id="newP">＋新しいプロジェクト</button><button id="newV">村の素材セット</button><button id="restore">バックアップ読込</button></div><div id="plist"></div></div>
+<div id="home" class="scr show"><h1>ドット工房</h1><div class="row"><button class="main" id="newP">＋新しいプロジェクト</button><button id="newV">サンプル素材セット</button><button id="restore">バックアップ読込</button></div><div id="plist"></div></div>
 <div id="proj" class="scr"><div class="row"><button data-go="home">‹ 一覧</button><h1 id="pname" style="flex:1;margin:0"></h1><button id="pmenu">設定</button></div>
- <div id="pmeta"></div><div class="row"><button class="main" id="newA">＋素材</button><button id="zip">PNGを全部出力</button><button id="backup">バックアップ</button><button id="village">村で試す</button></div><div id="alist"></div></div>
+ <div id="pmeta"></div><div class="row"><button class="main" id="newA">＋素材</button><button id="zip">PNGを全部出力</button><button id="backup">バックアップ</button><button id="village">マップで試す</button></div><div id="alist"></div></div>
 <div id="edit" class="scr">
  <div class="row"><button id="back">‹ 戻る</button><span id="aname" style="flex:1"></span><small id="saved"></small><button id="amenu">出力・設定</button></div>
  <div class="strip" id="frames"></div>
@@ -42,6 +42,7 @@ small{color:#b4aad6}
 <div id="modal"><div id="mbody"></div></div>
 <input type="file" id="file" hidden>
 <script src="art.js"></script>
+<script src="maps.js"></script>
 <script>
 "use strict";
 const $=id=>document.getElementById(id);
@@ -92,8 +93,10 @@ function renderHome(){$('plist').replaceChildren(...projects.sort((a,b)=>b.updat
  if(!projects.length)$('plist').append(el('p',{textContent:'プロジェクトはまだありません。「村の素材セット」を選ぶと、試作の村の素材を下絵つきで描けます。'}))}
 function addProject(p){projects.push(p);P=p;save();flush();show('proj')}
 $('newP').onclick=()=>{const n=prompt('プロジェクト名','新しいゲーム');if(n)addProject({id:uid(),name:n,memo:'',assets:[],palette:[],updated:Date.now()})};
-$('newV').onclick=()=>addProject({id:uid(),name:'宵灯りの村',memo:'',palette:[],updated:Date.now(),assets:VILLAGE.map(([role,name,make])=>{const c=make(),ch=['hero','elder','girl'].includes(role);
- const a=asset(name,ch?24:c.width,ch?32:c.height,ch?4:1,ch?4:1);a.role=role;a.under=c.toDataURL();return a})});
+const addSet=(name,map,list)=>addProject({id:uid(),name,map,memo:'',palette:[],updated:Date.now(),assets:list.map(([role,label,make])=>{const c=make(),ch=['hero','elder','girl'].includes(role);
+ const a=asset(label,ch?24:c.width,ch?32:c.height,ch?4:1,ch?4:1);a.role=role;a.under=c.toDataURL();return a})});
+$('newV').onclick=()=>modal(el('b',{textContent:'どの場所の素材を作る？'}),btn('村',()=>{close();addSet('宵灯りの村','village',VILLAGE)},'main'),
+ ...Object.entries(FIELDS.SPEC).map(([id,v])=>btn(v.name,()=>{close();addSet(v.name,id,[...v.parts.map(([k,n,f])=>[id+'_'+k,n,f]),['hero','主人公',()=>frames(HERO)]])},'main')));
 $('restore').onclick=()=>pickFile('.json,application/json',async f=>{try{const p=JSON.parse(await f.text());p.assets.forEach(a=>{const img=a.png;a.png=null;a._png=img});
  for(const a of p.assets){const i=await load(a._png);a.data=split(i,a.w,a.h,a.cols,a.rows);delete a._png;delete a.png}p.id=uid();p.updated=Date.now();addProject(p)}catch(e){alert('読み込めませんでした')}});
 const load=src=>new Promise((ok,ng)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=ng;i.src=src});
@@ -129,7 +132,7 @@ const ready=(blob,name)=>modal(el('p',{textContent:name+' の準備ができま�
 $('zip').onclick=async()=>{const files=[],used={};for(const a of P.assets){if(empty(a))continue;let n=safe(a.name);used[n]=(used[n]||0)+1;if(used[n]>1)n+='_'+used[n];files.push([n+'.png',new Uint8Array(await(await png(a)).arrayBuffer())])}
  files.length?ready(zip(files),safe(P.name)+'.zip'):alert('描いた素材がまだありません')};
 $('backup').onclick=()=>{const p={...P,assets:P.assets.map(a=>{const{data,...o}=a;return{...o,png:sheet(a).toDataURL()}})};ready(new Blob([JSON.stringify(p)],{type:'application/json'}),safe(P.name)+'_backup.json')};
-$('village').onclick=async()=>{const d={};P.assets.forEach(a=>{if(a.role&&!empty(a))d[a.role]=sheet(a).toDataURL()});try{localStorage.setItem('yoi_art',JSON.stringify(d))}catch(e){alert('村に反映できませんでした');return}await flush();location.href='game.html'};
+$('village').onclick=async()=>{let d={};try{const old=JSON.parse(localStorage.getItem('yoi_art')||'{}');if(old.hero)d.hero=old.hero}catch(e){}P.assets.forEach(a=>{if(a.role&&!empty(a))d[a.role]=sheet(a).toDataURL()});try{localStorage.setItem('yoi_art',JSON.stringify(d))}catch(e){alert('村に反映できませんでした');return}await flush();location.href='game.html?map='+(P.map||'village')};
 
 /* ---- 編集画面 ---- */
 const BASE=['#1e1222','#ffffff','#8d8796','#5a3a26','#8a5f3c','#d9c39a','#f6c9a0','#d8483f','#8e2c40','#e8933c','#ffd96b','#fffFc8','#4f7a42','#77a352','#2c5a45','#2f6f8f','#3f5d8f','#6c5391','#a8865c','#e98f7d'].map(c=>c.toLowerCase());

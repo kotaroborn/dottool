@@ -19,9 +19,10 @@ canvas#gl{position:fixed;inset:0;width:100%;height:100%}
 <a href="index.html" style="position:fixed;right:12px;top:12px;z-index:2;color:#fff;background:#1b1535cc;border:1px solid #d9b56b;border-radius:8px;padding:8px 12px;font-size:13px;text-decoration:none">ドット工房へ</a>
 <div id="title">宵灯りの村</div><div id="hint">画面をドラッグで移動（PCは矢印キー）</div>
 <div id="stick"><div id="knob"></div></div>
-<div style="position:fixed;left:12px;top:56px;display:flex;gap:8px"><button id="btime" style="color:#fff;background:#1b1535cc;border:1px solid #d9b56b;border-radius:8px;padding:8px 12px;font-size:13px"></button><button id="bsky" style="color:#fff;background:#1b1535cc;border:1px solid #d9b56b;border-radius:8px;padding:8px 12px;font-size:13px"></button></div>
+<div style="position:fixed;left:12px;top:56px;display:flex;gap:8px"><button id="bplace" style="color:#fff;background:#1b1535cc;border:1px solid #d9b56b;border-radius:8px;padding:8px 12px;font-size:13px"></button><button id="btime" style="color:#fff;background:#1b1535cc;border:1px solid #d9b56b;border-radius:8px;padding:8px 12px;font-size:13px"></button><button id="bsky" style="color:#fff;background:#1b1535cc;border:1px solid #d9b56b;border-radius:8px;padding:8px 12px;font-size:13px"></button></div>
 <button id="talk">話す</button><div id="msg"></div><div id="err"></div>
 <script src="art.js"></script>
+<script src="maps.js"></script>
 <script>
 "use strict";
 const cv=document.getElementById('gl'),gl=cv.getContext('webgl',{antialias:false,alpha:false});
@@ -60,34 +61,60 @@ const board=(x,z,w,h,...uv)=>quad([x-w/2,h,z-h*.12],[x+w/2,h,z-h*.12],[x+w/2,0,z
 /* ドット工房で描いた絵があれば差し替える */
 async function loadArt(){let d={};try{d=JSON.parse(localStorage.getItem('yoi_art')||'{}')}catch(e){}
  const im={};await Promise.all(Object.entries(d).map(([k,u])=>new Promise(ok=>{const i=new Image();i.onload=()=>{im[k]=i;ok()};i.onerror=ok;i.src=u})));return im;}
-const C={ground:ground(),wall:wall(true),side:wall(false),red:roof('#a8434a','#cf6459','#6e2a3c'),blue:roof('#3f5d8f','#5c80ad','#2a3a63'),tree:tree(),lamp:lamp(),dot:dot(),white,hero:frames(HERO),elder:frames(ELDER),girl:frames(GIRL)};
+const PLACES={village:'村',field:'草原',mountain:'山道',forest:'森',cave:'洞窟'};
+let place=new URLSearchParams(location.search).get('map');if(!PLACES[place]){try{place=localStorage.getItem('yoi_map')}catch(e){}}if(!PLACES[place])place='village';
+try{localStorage.setItem('yoi_map',place)}catch(e){}
+const village=place==='village',spec=FIELDS.SPEC[place],F=village?null:FIELDS.build(place,MW,MH);
+if(F)F.map.forEach((row,z)=>map[z]=row);
+function fieldGround(im){const[c,g]=mk(MW*32,MH*32);for(let z=0;z<MH;z++)for(let x=0;x<MW;x++){const t=map[z][x],X=x*32,Y=z*32,key=t===','?'path':'floor';
+  if(t==='~')R(g,X,Y,32,32,place==='cave'?'#1d3e63':'#2a6283');
+  else if(t==='='){R(g,X,Y,32,32,'#8a5d38');for(let j=0;j<32;j+=8){R(g,X,Y+j,32,1,'#b98555');R(g,X,Y+j+7,32,1,'#4c2f1d')}}
+  else if(im[place+'_'+key])g.drawImage(im[place+'_'+key],X,Y,32,32);else spec.paint[key](g,X,Y);}
+ return c;}
+const C={dot:dot(),white,hero:frames(HERO)};
+if(village)Object.assign(C,{ground:ground(),wall:wall(true),side:wall(false),red:roof('#a8434a','#cf6459','#6e2a3c'),blue:roof('#3f5d8f','#5c80ad','#2a3a63'),tree:tree(),lamp:lamp(),elder:frames(ELDER),girl:frames(GIRL)});
+else{C.ground=fieldGround({});for(const[k,,make]of spec.parts)if(k!=='floor'&&k!=='path')C[k]=make();}
 const T={};for(const k in C)T[k]=tex(C[k]);
 loadArt().then(im=>{
- if(im.grass||im.path){const g=C.ground.getContext('2d');for(let z=0;z<MH;z++)for(let x=0;x<MW;x++){const i=map[z][x]==='.'?im.grass:map[z][x]===','?im.path:null;if(i){g.clearRect(x*32,z*32,32,32);g.drawImage(i,x*32,z*32,32,32);}}T.ground=tex(C.ground);}
- for(const k of['wall','side','red','blue','tree','lamp'])if(im[k])T[k]=tex(im[k]);
- for(const k of['hero','elder','girl'])if(im[k]){const c=C[k],g=c.getContext('2d'),[t,tg]=mk(96,128);tg.drawImage(im[k],0,0);
+ if(!village){T.ground=tex(fieldGround(im));for(const k in C){const i=im[place+'_'+k];if(i)T[k]=tex(i);}}
+ else{if(im.grass||im.path){const g=C.ground.getContext('2d');for(let z=0;z<MH;z++)for(let x=0;x<MW;x++){const i=map[z][x]==='.'?im.grass:map[z][x]===','?im.path:null;if(i){g.clearRect(x*32,z*32,32,32);g.drawImage(i,x*32,z*32,32,32);}}T.ground=tex(C.ground);}
+  for(const k of['wall','side','red','blue','tree','lamp'])if(im[k])T[k]=tex(im[k]);}
+ for(const k of['hero','elder','girl'])if(im[k]&&C[k]){const c=C[k],g=c.getContext('2d'),[t,tg]=mk(96,128);tg.drawImage(im[k],0,0);
   for(let y=0;y<128;y+=32)for(let x=0;x<96;x+=24)if(tg.getImageData(x,y,24,32).data.some((v,i)=>i%4===3&&v)){g.clearRect(x,y,24,32);g.drawImage(t,x,y,24,32,x,y,24,32);}T[k]=tex(c);}
 });
-const houses=[{x:6.6,z:9,w:4.4,d:3,r:'red'},{x:15,z:8.5,w:4.4,d:3,r:'blue'},{x:18,z:12,w:4,d:2.5,r:'red'},{x:3,z:13,w:4,d:2.5,r:'blue'}];
+const houses=village?[{x:6.6,z:9,w:4.4,d:3,r:'red'},{x:15,z:8.5,w:4.4,d:3,r:'blue'},{x:18,z:12,w:4,d:2.5,r:'red'},{x:3,z:13,w:4,d:2.5,r:'blue'}]:[];
 function house(h){const{x,z,w,d}=h,x1=x+w,z1=z+d,H=2,T2=3.7,m=z+d/2,o=.3;
  draw(T.wall,quad([x,H,z1],[x1,H,z1],[x1,0,z1],[x,0,z1]));
  draw(T.side,quad([x,H,z],[x,H,z1],[x,0,z1],[x,0,z]),{shade:.8});draw(T.side,quad([x1,H,z1],[x1,H,z],[x1,0,z],[x1,0,z1]),{shade:1.12});
  for(const gx of[x,x1])draw(T.white,[gx,H,z,0,0,gx,T2,m,0,0,gx,H,z1,0,0],{col:[.72,.62,.48,1]});
  draw(T[h.r],quad([x-o,T2,m],[x1+o,T2,m],[x1+o,H-.15,z1+o],[x-o,H-.15,z1+o]),{shade:1.1});
  draw(T[h.r],quad([x-o,T2,m],[x1+o,T2,m],[x1+o,H-.15,z-o],[x-o,H-.15,z-o]),{shade:.7});}
-const trees=[];for(let i=0;i<400&&trees.length<80;i++){const x=rnd()*MW,z=rnd()*MH;
+const trees=[];if(village)for(let i=0;i<400&&trees.length<80;i++){const x=rnd()*MW,z=rnd()*MH;
  const edge=x<3.5||x>22.5||z<5||z>25;if(!edge&&rnd()<.93)continue;
  if(x>10.5&&x<15.5||z>20&&z<25||houses.some(h=>x>h.x-1.5&&x<h.x+h.w+1.5&&z>h.z-1&&z<h.z+h.d+2.5)||trees.some(t=>Math.hypot(t.x-x,t.z-z)<1.3))continue;
  trees.push({x,z,s:.85+rnd()*.35});}
-const lamps=[[11.4,8.5],[14.6,12],[11.4,14.3],[7.5,17.4],[18,17.4],[14.6,19.8],[11.4,25]];
-const npcs=[{t:'elder',x:10.6,z:12.6,name:'村長',lines:['よく来たのう。日が暮れると、この村は灯りがきれいじゃろう。','南の橋を渡った先に、古い祠があるそうじゃ。']},
- {t:'girl',x:16.5,z:18.2,name:'ミナ',lines:['川がきらきらしてるでしょ？ 夕方がいちばん好き。','次はお店や家の中も歩けるようになるのかな？']}];
-const me={x:13,z:17.8,d:0,a:0};
-let saved=window.claude?.hot?.data;if(saved&&saved.x)Object.assign(me,saved);
-window.claude?.hot?.snapshot?.(()=>({x:me.x,z:me.z,d:me.d}));
+const lamps=village?[[11.4,8.5],[14.6,12],[11.4,14.3],[7.5,17.4],[18,17.4],[14.6,19.8],[11.4,25]]:[];
+const npcs=village?[{t:'elder',x:10.6,z:12.6,name:'村長',lines:['よく来たのう。日が暮れると、この村は灯りがきれいじゃろう。','南の橋を渡った先に、古い祠があるそうじゃ。']},
+ {t:'girl',x:16.5,z:18.2,name:'ミナ',lines:['川がきらきらしてるでしょ？ 夕方がいちばん好き。','次はお店や家の中も歩けるようになるのかな？']}]:[];
+/* まとめて描くための頂点 */
+const batch={},put=(k,v)=>(batch[k]=batch[k]||[]).push(...v),water=[],faces={l:[],r:[],f:[]};
+const BH=place==='cave'?1.5:2;
+for(let z=0;z<MH;z++)for(let x=0;x<MW;x++){const t=map[z][x];
+ if(t==='~')water.push(...flat(x,z,1,1,.005,x/MW,z/MH,(x+1)/MW,(z+1)/MH));
+ if(t!=='#')continue;const open=(a,b)=>(map[b]||[])[a]!==undefined&&map[b][a]!=='#';
+ put('top',flat(x,z,1,1,BH));
+ if(open(x,z+1))faces.f.push(...quad([x,BH,z+1],[x+1,BH,z+1],[x+1,0,z+1],[x,0,z+1]));
+ if(open(x-1,z))faces.l.push(...quad([x,BH,z],[x,BH,z+1],[x,0,z+1],[x,0,z]));
+ if(open(x+1,z))faces.r.push(...quad([x+1,BH,z+1],[x+1,BH,z],[x+1,0,z],[x+1,0,z+1]));}
+const objs=F?F.objects:[];
+for(const q of objs){const y=q.y||0,v=board(q.x,q.z,q.w,q.h);for(let i=1;i<v.length;i+=5)v[i]+=y;put(q.key,v);}
+const me=Object.assign({d:0,a:0},F?F.start:{x:13,z:17.8});
+const pb=document.getElementById('bplace');pb.textContent='場所：'+PLACES[place];
+pb.onclick=()=>{const k=Object.keys(PLACES);location.href='game.html?map='+k[(k.indexOf(place)+1)%k.length]};
 function solid(x,z){const r=.28;if(x<1||x>MW-1||z<2||z>MH-1)return true;
- if([x-r,x+r].some(a=>[z-r*.5,z+r*.5].some(b=>(map[b|0]||[])[a|0]==='~')))return true;
+ if([x-r,x+r].some(a=>[z-r*.5,z+r*.5].some(b=>'~#'.includes((map[b|0]||[])[a|0]))))return true;
  if(houses.some(h=>x>h.x-r&&x<h.x+h.w+r&&z>h.z-r&&z<h.z+h.d+r))return true;
+ if(objs.some(o=>o.solid&&Math.hypot(o.x-x,o.z-z)<o.solid))return true;
  return trees.some(t=>Math.hypot(t.x-x,t.z-z)<.5)||npcs.some(n=>Math.hypot(n.x-x,n.z-z)<.55)||lamps.some(l=>Math.hypot(l[0]-x,l[1]-z)<.35);}
 
 /* ---- 入力 ---- */
@@ -109,6 +136,8 @@ let tm=2,wx=0;try{const o=JSON.parse(localStorage.getItem('yoi_env')||'{}');if(T
 const bt=document.getElementById('btime'),bw=document.getElementById('bsky');
 function label(){bt.textContent='時間：'+TIMES[tm].n;bw.textContent='天気：'+SKIES[wx];try{localStorage.setItem('yoi_env',JSON.stringify({t:tm,w:wx}))}catch(e){}}
 bt.onclick=()=>{tm=(tm+1)%4;label();bt.blur()};bw.onclick=()=>{wx=(wx+1)%4;label();bw.blur()};label();
+if(new URLSearchParams(location.search).get('map')==='cave'||place==='cave'){bt.style.display=bw.style.display='none';}
+if(!village)document.getElementById('title').textContent=PLACES[place];
 const drops=Array.from({length:260},()=>({x:Math.random()*16-8,z:Math.random()*20-12,y:Math.random()*8,p:Math.random()*7}));
 function weather(time){if(wx<2)return;const v=[];
  for(const d of drops){const snow=wx===3,y=8-((d.y+time*(snow?.9:11))%8),x=me.x+d.x+(snow?Math.sin(time+d.p)*.35:0),z=me.z+d.z,w=snow?.07:.012,h=snow?.07:.28;
@@ -137,33 +166,39 @@ function loop(ms){const time=ms/1000,dt=Math.min(.05,time-last);last=time;
  if(l>.15){me.d=Math.abs(vx)>Math.abs(vz)*1.1?(vx<0?1:2):(vz<0?3:0);
   const nx=me.x+vx*3.6*dt,nz=me.z+vz*3.6*dt;if(!solid(nx,me.z))me.x=nx;if(!solid(me.x,nz))me.z=nz;me.a+=dt*8*l;}else me.a=0;
  near=npcs.find(n=>Math.hypot(n.x-me.x,n.z-me.z)<1.4)||null;talk.style.display=near&&!say?'block':'none';
- const asp=W/H,cx=Math.max(asp<1?5:9,Math.min(MW-(asp<1?5:9),me.x)),cz=Math.max(9,Math.min(MH-4,me.z));
- const m=camera(cx,cz),E=TIMES[tm];
- const dim=[1,.8,.68,.92][wx],amb=E.amb.map((v,i)=>v*dim*(wx===2&&i===2?1.12:1)),lampOn=Math.max(E.lamp,wx?.35:0),
-  sky=wx===0?E.sky:wx===3?[.14,.16,.2]:E.sky.map(v=>v*.3+.03);
+ const asp=W/H,cx=Math.max(asp<1?5:9,Math.min(MW-(asp<1?5:9),me.x)),cz=Math.max(9,Math.min(MH-(village?4:7),me.z));
+ const m=camera(cx,cz),cave=place==='cave',E=cave?{amb:[.5,.46,.66],lamp:1.15,sky:[.02,.02,.06],sh:.5}:TIMES[tm],w0=cave?0:wx;
+ const dim=[1,.8,.68,.92][w0],amb=E.amb.map((v,i)=>v*dim*(w0===2&&i===2?1.12:1)),lampOn=Math.max(E.lamp,w0?.35:0),
+  sky=w0===0?E.sky:w0===3?[.14,.16,.2]:E.sky.map(v=>v*.3+.03);
  gl.bindFramebuffer(gl.FRAMEBUFFER,fbo);gl.viewport(0,0,W,H);gl.clearColor(.2,.16,.3,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
  gl.enable(gl.DEPTH_TEST);gl.disable(gl.BLEND);gl.useProgram(P);gl.uniformMatrix4fv(U.m,false,m);gl.uniform1f(U.time,time);gl.uniform1f(U.lamp,lampOn);gl.uniform3fv(U.amb,amb);
- const L=lamps.map(a=>[a[0],1.4,a[1]+.2]).sort((a,b)=>Math.hypot(a[0]-me.x,a[2]-me.z)-Math.hypot(b[0]-me.x,b[2]-me.z));while(L.length<8)L.push([0,-99,0]);
+ const L=(F?F.lights:lamps.map(a=>[a[0],1.4,a[1]+.2])).slice().sort((a,b)=>Math.hypot(a[0]-me.x,a[2]-me.z)-Math.hypot(b[0]-me.x,b[2]-me.z)).slice(0,cave?7:8);
+ if(cave)L.unshift([me.x,1.5,me.z+.4]);while(L.length<8)L.push([0,-99,0]);
  gl.uniform3fv(U.L,L.slice(0,8).flat());
- draw(T.ground,flat(-10,-10,MW+20,MH+20,-.02,.01,.01,.02,.02));
- draw(T.ground,flat(0,0,MW,21,0,0,0,1,21/MH));draw(T.ground,flat(0,24,MW,MH-24,0,0,24/MH,1,1));
- for(const[x,w,md]of[[0,12,1],[12,2,0],[14,12,1]])draw(T.ground,flat(x,21,w,3,0,x/MW,21/MH,(x+w)/MW,24/MH),{mode:md});
- for(const x of[12,13.92])for(let z=21;z<=24;z+=1)draw(T.white,board(x+.04,z,.12,.6),{col:[.35,.22,.15,1]});
+
+ if(village)draw(T.ground,flat(-10,-10,MW+20,MH+20,-.02,.01,.01,.02,.02));
+ else draw(T.white,flat(-10,-10,MW+20,MH+20,-.02),{col:{field:[.38,.58,.27,1],forest:[.18,.34,.22,1],mountain:[.4,.43,.3,1],cave:[.12,.1,.16,1]}[place]});
+ draw(T.ground,flat(0,0,MW,MH,0));
+ if(water.length)draw(T.ground,water,{mode:1});
+ if(village)for(const x of[12,13.92])for(let z=21;z<=24;z+=1)draw(T.white,board(x+.04,z,.12,.6),{col:[.35,.22,.15,1]});
+ if(batch.top){draw(T.top,batch.top);if(faces.f.length)draw(T.side,faces.f);if(faces.l.length)draw(T.side,faces.l,{shade:.75});if(faces.r.length)draw(T.side,faces.r,{shade:1.15});}
  houses.forEach(house);
  gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);
- const shadow=(x,z,w)=>draw(T.dot,flat(x-w/2,z-w*.3,w,w*.6,.02),{mode:2,col:[0,0,0,wx?.35:E.sh]});
- trees.forEach(t=>shadow(t.x,t.z,2.4*t.s));shadow(me.x,me.z,1.3);npcs.forEach(n=>shadow(n.x,n.z,1.3));
+ const shadow=(x,z,w)=>draw(T.dot,flat(x-w/2,z-w*.3,w,w*.6,.02),{mode:2,col:[0,0,0,w0?.35:E.sh]});
+ trees.forEach(t=>shadow(t.x,t.z,2.4*t.s));objs.forEach(o=>{if(!o.y)shadow(o.x,o.z,o.w*1.05)});shadow(me.x,me.z,1.3);npcs.forEach(n=>shadow(n.x,n.z,1.3));
  gl.depthMask(true);
  trees.forEach(t=>draw(T.tree,board(t.x,t.z,2.3*t.s,2.9*t.s)));
+ for(const k in batch)if(k!=='top')draw(T[k],batch[k],{shade:k==='torch'||k==='crystal'?1.5:1});
  lamps.forEach(a=>draw(T.lamp,board(a[0],a[1],.6,1.8),{shade:1.3}));
  const sprite=(t,x,z,d,f)=>draw(T[t],board(x,z,1.15,1.53,f/4,d/4,(f+1)/4,(d+1)/4),{shade:1.35});
  npcs.forEach(n=>sprite(n.t,n.x,n.z,say&&say.n===n?n.d:0,0));
  sprite('hero',me.x,me.z,me.d,me.a?(me.a|0)%4:0);
  gl.blendFunc(gl.SRC_ALPHA,gl.ONE);gl.depthMask(false);
  lamps.forEach(a=>draw(T.dot,board(a[0],a[1]+.15,2.4,2.8),{mode:2,col:[1,.6,.25,.38*Math.min(1,lampOn)]}));
- if(wx===0&&tm>=2)flies.forEach(f=>{const x=f.x+Math.sin(time*.4+f.p)*.8,y=f.y+Math.sin(time+f.p*3)*.25,z=f.z+Math.cos(time*.3+f.p)*.8,s=.09;
+ objs.forEach(o=>{if(o.key==='torch'||o.key==='crystal')draw(T.dot,board(o.x,o.z+.15,2.2,2.2),{mode:2,col:o.key==='torch'?[1,.55,.2,.4]:[.3,.7,1,.4]})});
+ if(w0===0&&tm>=2&&!cave)flies.forEach(f=>{const x=f.x+Math.sin(time*.4+f.p)*.8,y=f.y+Math.sin(time+f.p*3)*.25,z=f.z+Math.cos(time*.3+f.p)*.8,s=.09;
   draw(T.dot,quad([x-s,y+s,z],[x+s,y+s,z],[x+s,y-s,z],[x-s,y-s,z]),{mode:2,col:[1,.93,.5,.55+.45*Math.sin(time*2+f.p)]})});
- gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);weather(time);
+ gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);if(!cave)weather(time);
  gl.depthMask(true);
  /* 後処理 */
  const fy=(m[5]*.8+m[9]*me.z+m[13])/(m[7]*.8+m[11]*me.z+m[15])*.5+.5;
