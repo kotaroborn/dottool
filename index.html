@@ -75,7 +75,7 @@ const safe=s=>s.replace(/[\\/:*?"<>|]/g,'_')||'noname';
 
 /* ---- 素材データ ---- */
 const PRESETS=[['タイル 32×32',32,32,1,1],['タイル 16×16',16,16,1,1],['キャラ 4方向×4コマ (24×32)',24,32,4,4],['キャラ 1枚 (32×48)',32,48,1,1],['壁・屋根 96×64',96,64,1,1],['アイテム 24×24',24,24,1,1],['自由サイズ',64,64,1,1]];
-const VILLAGE=[['wall','正面の壁',()=>wall(true)],['side','横の壁',()=>wall(false)],['red','屋根(赤)',()=>roof('#a8434a','#cf6459','#6e2a3c')],['blue','屋根(青)',()=>roof('#3f5d8f','#5c80ad','#2a3a63')],['grass','草タイル',()=>cut(0,0)],['path','道タイル',()=>cut(12,2)],['tree','木',tree],['lamp','街灯',lamp],['hero','主人公',()=>frames(HERO)],['elder','村長',()=>frames(ELDER)],['girl','ミナ',()=>frames(GIRL)]];
+const VILLAGE=[['wall','正面の壁',()=>wall(true)],['side','横の壁',()=>wall(false)],['red','屋根(赤)',()=>roof('#a8434a','#cf6459','#6e2a3c')],['blue','屋根(青)',()=>roof('#3f5d8f','#5c80ad','#2a3a63')],['grass','草タイル',()=>cut(0,0)],['path','道タイル',()=>cut(12,2)],['tree','木',tree],['lamp','街灯',lamp],['hero','主人公',()=>frames(HERO)],['elder','村長',()=>frames(ELDER)],['girl','ミナ',()=>frames(GIRL)],['water','水(4コマ)',()=>FIELDS.water('#24567a')()],['bridge','橋タイル',()=>FIELDS.bridge()],['post','橋の柱',()=>FIELDS.post()]];
 let groundCache;function cut(x,z){groundCache=groundCache||ground();const[c,g]=mk(32,32);g.drawImage(groundCache,x*32,z*32,32,32,0,0,32,32);return c}
 function sheet(a){const[c,g]=mk(a.w*a.cols,a.h*a.rows);const d=g.createImageData(c.width,c.height);
  a.data.forEach((fr,i)=>{const ox=(i%a.cols)*a.w,oy=(i/a.cols|0)*a.h;for(let y=0;y<a.h;y++)d.data.set(fr.subarray(y*a.w*4,(y+1)*a.w*4),((oy+y)*c.width+ox)*4)});g.putImageData(d,0,0);return c}
@@ -94,8 +94,13 @@ function renderHome(){$('plist').replaceChildren(...projects.sort((a,b)=>b.updat
 function addProject(p){projects.push(p);P=p;save();flush();show('proj')}
 $('newP').onclick=()=>{const n=prompt('プロジェクト名','新しいゲーム');if(n)addProject({id:uid(),name:n,memo:'',assets:[],palette:[],updated:Date.now()})};
 const CHARS=['hero','elder','girl'];
-const addSet=(name,map,list)=>addProject({id:uid(),name,map,memo:'',palette:[],updated:Date.now(),assets:list.map(([role,label,make])=>{const c=make(),ch=['hero','elder','girl'].includes(role);
- const a=asset(label,ch?24:c.width,ch?32:c.height,ch?4:1,ch?4:1);a.role=role;a.under=c.toDataURL();return a})});
+const fromSample=([role,label,make])=>{const c=make(),ch=CHARS.includes(role),wt=role.endsWith('water');
+ const a=asset(label,ch?24:wt?32:c.width,ch?32:c.height,ch||wt?4:1,ch?4:1);a.role=role;a.under=c.toDataURL();return a};
+const addSet=(name,map,list)=>addProject({id:uid(),name,map,memo:'',palette:[],updated:Date.now(),assets:list.map(fromSample)});
+/* 後から増えたサンプル素材のうち、このプロジェクトに無いもの */
+function missing(){const map=P.map||(P.assets.some(a=>a.role==='wall')?'village':null);
+ const list=map==='village'?VILLAGE.filter(v=>!CHARS.includes(v[0])):FIELDS.SPEC[map]?.parts.map(([k,n,f])=>[map+'_'+k,n,f])||[];
+ return list.filter(v=>!P.assets.some(a=>a.role===v[0]))}
 $('newV').onclick=()=>modal(el('b',{textContent:'何の素材を作る？'}),btn('キャラ（どの場所でも共通）',addChars,'main'),
  btn('村',()=>{close();addSet('宵灯りの村','village',VILLAGE.filter(v=>!CHARS.includes(v[0])))},'main'),
  ...Object.entries(FIELDS.SPEC).map(([id,v])=>btn(v.name,()=>{close();addSet(v.name,id,[...v.parts.map(([k,n,f])=>[id+'_'+k,n,f]) ])},'main')));
@@ -111,7 +116,8 @@ const load=src=>new Promise((ok,ng)=>{const i=new Image();i.onload=()=>ok(i);i.o
 function renderProj(){$('pname').textContent=P.name;
  const memo=el('textarea',{value:P.memo||'',placeholder:'メモ・やること',rows:2,style:'width:100%'});memo.oninput=()=>{P.memo=memo.value;save()};$('pmeta').replaceChildren(memo);
  $('village').style.display=P.assets.some(a=>a.role)?'':'none';
- $('alist').replaceChildren(...P.assets.map(a=>{const img=el('img',{src:empty(a)&&a.under?a.under:sheet(a).toDataURL(),style:empty(a)?'opacity:.35':''});
+  const add=missing();
+ $('alist').replaceChildren(...(add.length?[btn(`サンプルの追加分を入れる（${add.map(v=>v[1]).join('・')}）`,()=>{P.assets.push(...missing().map(fromSample));save();renderProj()},'main')]:[]),...P.assets.map(a=>{const img=el('img',{src:empty(a)&&a.under?a.under:sheet(a).toDataURL(),style:empty(a)?'opacity:.35':''});
   const st=btn(a.status,e=>{e.stopPropagation();a.status=STATUS[(STATUS.indexOf(a.status)+1)%3];save();renderProj()},a.status==='完成'?'main':'');
   return el('div',{className:'card',style:'margin-bottom:8px',onclick:()=>openAsset(a)},img,el('div',{className:'grow'},el('b',{textContent:a.name}),el('br'),el('small',{textContent:`${a.w}×${a.h}`+(a.cols*a.rows>1?`　${a.cols}コマ×${a.rows}段`:'')})),st)}))}
 $('pmenu').onclick=()=>modal(btn('名前を変更',()=>{const n=prompt('プロジェクト名',P.name);if(n){P.name=n;save();renderProj();close()}}),

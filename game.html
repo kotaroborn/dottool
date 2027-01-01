@@ -68,6 +68,7 @@ const village=place==='village',spec=FIELDS.SPEC[place],F=village?null:FIELDS.bu
 if(F)F.map.forEach((row,z)=>map[z]=row);
 function fieldGround(im){const[c,g]=mk(MW*32,MH*32);for(let z=0;z<MH;z++)for(let x=0;x<MW;x++){const t=map[z][x],X=x*32,Y=z*32,key=t===','?'path':'floor';
   if(t==='~')R(g,X,Y,32,32,place==='cave'?'#1d3e63':'#2a6283');
+  else if(t==='='&&im[place+'_bridge'])g.drawImage(im[place+'_bridge'],X,Y,32,32);
   else if(t==='='){R(g,X,Y,32,32,'#8a5d38');for(let j=0;j<32;j+=8){R(g,X,Y+j,32,1,'#b98555');R(g,X,Y+j+7,32,1,'#4c2f1d')}}
   else if(im[place+'_'+key])g.drawImage(im[place+'_'+key],X,Y,32,32);else spec.paint[key](g,X,Y);}
  return c;}
@@ -75,10 +76,15 @@ const C={dot:dot(),white,hero:frames(HERO)};
 if(village)Object.assign(C,{ground:ground(),wall:wall(true),side:wall(false),red:roof('#a8434a','#cf6459','#6e2a3c'),blue:roof('#3f5d8f','#5c80ad','#2a3a63'),tree:tree(),lamp:lamp(),elder:frames(ELDER),girl:frames(GIRL)});
 else{C.ground=fieldGround({});for(const[k,,make]of spec.parts)if(k!=='floor'&&k!=='path')C[k]=make();}
 const T={};for(const k in C)T[k]=tex(C[k]);
+if(village)T.post=tex(FIELDS.post());
+let waterTex=null,waterUV=[];
 loadArt().then(im=>{
  if(!village){T.ground=tex(fieldGround(im));for(const k in C){const i=im[place+'_'+k];if(i)T[k]=tex(i);}}
  else{if(im.grass||im.path){const g=C.ground.getContext('2d');for(let z=0;z<MH;z++)for(let x=0;x<MW;x++){const i=map[z][x]==='.'?im.grass:map[z][x]===','?im.path:null;if(i){g.clearRect(x*32,z*32,32,32);g.drawImage(i,x*32,z*32,32,32);}}T.ground=tex(C.ground);}
-  for(const k of['wall','side','red','blue','tree','lamp'])if(im[k])T[k]=tex(im[k]);}
+  if(im.bridge){const g=C.ground.getContext('2d');for(let z=0;z<MH;z++)for(let x=0;x<MW;x++)if(map[z][x]==='='){g.clearRect(x*32,z*32,32,32);g.drawImage(im.bridge,x*32,z*32,32,32)}T.ground=tex(C.ground);}
+  for(const k of['wall','side','red','blue','tree','lamp','post'])if(im[k])T[k]=tex(im[k]);}
+ const wi=im[village?'water':place+'_water'];
+ if(wi){const fr=[0,1,2,3].map(i=>{const[c,g]=mk(32,32);g.drawImage(wi,i*32,0,32,32,0,0,32,32);return c}).filter(c=>c.getContext('2d').getImageData(0,0,32,32).data.some((v,i)=>i%4===3&&v));if(fr.length)waterTex=fr.map(tex);}
  for(const k of['hero','elder','girl'])if(im[k]&&C[k]){const c=C[k],g=c.getContext('2d'),[t,tg]=mk(96,128);tg.drawImage(im[k],0,0);
   for(let y=0;y<128;y+=32)for(let x=0;x<96;x+=24)if(tg.getImageData(x,y,24,32).data.some((v,i)=>i%4===3&&v)){g.clearRect(x,y,24,32);g.drawImage(t,x,y,24,32,x,y,24,32);}T[k]=tex(c);}
 });
@@ -100,6 +106,7 @@ const npcs=village?[{t:'elder',x:10.6,z:12.6,name:'村長',lines:['よく来た�
 const batch={},put=(k,v)=>(batch[k]=batch[k]||[]).push(...v),water=[],faces={l:[],r:[],f:[]};
 const BH=place==='cave'?1.5:2;
 for(let z=0;z<MH;z++)for(let x=0;x<MW;x++){const t=map[z][x];
+ if(t==='~')waterUV.push(...flat(x,z,1,1,.006));
  if(t==='~')water.push(...flat(x,z,1,1,.005,x/MW,z/MH,(x+1)/MW,(z+1)/MH));
  if(t!=='#')continue;const open=(a,b)=>(map[b]||[])[a]!==undefined&&map[b][a]!=='#';
  put('top',flat(x,z,1,1,BH));
@@ -179,8 +186,8 @@ function loop(ms){const time=ms/1000,dt=Math.min(.05,time-last);last=time;
  if(village)draw(T.ground,flat(-10,-10,MW+20,MH+20,-.02,.01,.01,.02,.02));
  else draw(T.white,flat(-10,-10,MW+20,MH+20,-.02),{col:{field:[.38,.58,.27,1],forest:[.18,.34,.22,1],mountain:[.4,.43,.3,1],cave:[.12,.1,.16,1]}[place]});
  draw(T.ground,flat(0,0,MW,MH,0));
- if(water.length)draw(T.ground,water,{mode:1});
- if(village)for(const x of[12,13.92])for(let z=21;z<=24;z+=1)draw(T.white,board(x+.04,z,.12,.6),{col:[.35,.22,.15,1]});
+ if(waterTex)draw(waterTex[(time*4|0)%waterTex.length],waterUV);else if(water.length)draw(T.ground,water,{mode:1});
+ if(village)for(const x of[12,13.92])for(let z=21;z<=24;z+=1)draw(T.post,board(x+.04,z,.22,.66));
  if(batch.top){draw(T.top,batch.top);if(faces.f.length)draw(T.side,faces.f);if(faces.l.length)draw(T.side,faces.l,{shade:.75});if(faces.r.length)draw(T.side,faces.r,{shade:1.15});}
  houses.forEach(house);
  gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);

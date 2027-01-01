@@ -58,5 +58,12 @@ function build(id,W,H){s=id.length*97+3;const m=Array.from({length:H},()=>Array(
   for(const[x,z]of[[10.5,3],[16.5,3],[13.5,2.6],[22.5,16],[3.6,15.8]]){add('crystal',x,z,1,1.35,.4);lights.push([x,.8,z+.3])}
   scatter(18,(x,z)=>clear(x,z,.5),'stalag',.75,1.25,.35)}
  return{map:m,objects:o,lights,start};}
-window.FIELDS={SPEC,build};
+/* 水(32×32を横に4コマ)・橋・橋の柱 */
+const water=(base='#2a6283')=>()=>{const[c,g]=mk(128,32);for(let f=0;f<4;f++){R(g,f*32,0,32,32,base);
+ for(const[x,y,w,col]of[[2,5,9,'#5d9ec0'],[18,11,8,'#a8d8e8'],[8,19,11,'#5d9ec0'],[24,26,7,'#a8d8e8'],[13,29,5,'#5d9ec0']])for(let i=0;i<w;i++){const px=(x+i+f*8)%32,dy=i>1&&i<w-2?0:1;R(g,f*32+px,y+dy,1,1,col)}}return c};
+const bridge=tile(g=>{R(g,0,0,32,32,'#8a5d38');for(let j=0;j<32;j+=8){R(g,0,j,32,1,'#b98555');R(g,0,j+7,32,1,'#4c2f1d');R(g,3,j+3,2,2,'#2e1c12');R(g,27,j+3,2,2,'#2e1c12')}});
+const post=art(8,24,g=>{R(g,1,3,6,20,'#6a452c');R(g,1,3,2,20,'#8a5f3c');R(g,1,1,6,3,'#b98555')});
+for(const id of['field','forest','cave'])SPEC[id].parts.push(['water','水(4コマ)',water(id==='cave'?'#1d3e63':'#2a6283')]);
+SPEC.forest.parts.push(['bridge','橋タイル',bridge]);
+window.FIELDS={SPEC,build,water,bridge,post};
 })();
