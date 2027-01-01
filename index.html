@@ -224,8 +224,28 @@ function buildEditor(){$('aname').textContent=A.name;$('saved').textContent='';
   ...(n>1?[btn('前コマをコピー',()=>{if(!F)return;push();A.data[F].set(A.data[F-1]);changed()})]:[]),
   btn('左右反転',()=>{push();const f=A.data[F],o=f.slice();for(let y=0;y<A.h;y++)for(let x=0;x<A.w;x++)f.set(o.subarray((y*A.w+A.w-1-x)*4,(y*A.w+A.w-x)*4),(y*A.w+x)*4);changed()}),btn('全体表示',()=>{fit()}));
  const cols=[...new Set([...(P.palette||[]),...BASE])];
- const inp=el('input',{type:'color',value:color,style:'width:44px;height:32px;padding:0'});inp.onchange=()=>{color=inp.value;P.palette=[color,...(P.palette||[]).filter(c=>c!==color)].slice(0,24);if(tool!=='fill')tool='pen';save();buildEditor()};
+ const inp=el('button',{textContent:'＋',title:'色を作る',onclick:pickColor,style:'width:44px'});
  $('pal').replaceChildren(inp,...cols.map(c=>el('button',{style:'background:'+c,className:c===color?'on':'',onclick:()=>{color=c;if(tool==='erase'||tool==='pick')tool='pen';buildEditor()}})))}
+/* 色作り: 決定を押すまで確定しない */
+function toHsv(hex){const[r,g,b]=rgb(hex).map(v=>v/255),mx=Math.max(r,g,b),d=mx-Math.min(r,g,b);let h=0;if(d)h=mx===r?((g-b)/d+6)%6:mx===g?(b-r)/d+2:(r-g)/d+4;return[h*60,mx?d/mx:0,mx]}
+const toHex=(h,s,v)=>'#'+[5,3,1].map(n=>{const k=(n+h/60)%6;return Math.round(255*(v-v*s*Math.max(0,Math.min(k,4-k,1)))).toString(16).padStart(2,'0')}).join('');
+function pickColor(){let[h,sa,v]=toHsv(color),hex=color;
+ const sq=el('canvas',{width:200,height:150,style:'width:100%;border-radius:8px;touch-action:none'}),g=sq.getContext('2d');
+ const now=el('div',{style:'flex:1;height:36px;background:'+color}),next=el('div',{style:'flex:1;height:36px'});
+ const code=el('input',{value:hex,maxLength:7,style:'width:8em',autocapitalize:'off'});
+ const slider=(max,val,set)=>{const i=el('input',{type:'range',min:0,max,value:val,style:'flex:1'});i.oninput=()=>{set(+i.value);update()};return i};
+ const sh=slider(359,h,x=>h=x),ss=slider(100,sa*100,x=>sa=x/100),sv=slider(100,v*100,x=>v=x/100);
+ sh.style.cssText+=';accent-color:#fff;background:linear-gradient(90deg,#f00,#ff0,#0f0,#0ff,#00f,#f0f,#f00);border-radius:8px';
+ function update(fromCode){if(!fromCode){hex=toHex(h,sa,v);code.value=hex}next.style.background=hex;sh.value=h;ss.value=sa*100;sv.value=v*100;
+  let gr=g.createLinearGradient(0,0,200,0);gr.addColorStop(0,'#fff');gr.addColorStop(1,toHex(h,1,1));g.fillStyle=gr;g.fillRect(0,0,200,150);
+  gr=g.createLinearGradient(0,0,0,150);gr.addColorStop(0,'#0000');gr.addColorStop(1,'#000');g.fillStyle=gr;g.fillRect(0,0,200,150);
+  g.lineWidth=2;for(const[rad,c]of[[6,'#000'],[4,'#fff']]){g.strokeStyle=c;g.beginPath();g.arc(sa*200,(1-v)*150,rad,0,7);g.stroke()}}
+ code.oninput=()=>{const t=code.value.trim().toLowerCase();if(/^#[0-9a-f]{6}$/.test(t)){hex=t;[h,sa,v]=toHsv(t);update(true)}};
+ const touch=e=>{const b=sq.getBoundingClientRect();sa=Math.max(0,Math.min(1,(e.clientX-b.left)/b.width));v=1-Math.max(0,Math.min(1,(e.clientY-b.top)/b.height));update()};
+ sq.onpointerdown=e=>{sq.setPointerCapture(e.pointerId);touch(e)};sq.onpointermove=e=>{if(e.buttons)touch(e)};
+ modal(sq,field('色あい',sh),field('あざやかさ',ss),field('明るさ',sv),field('色コード',code),el('div',{className:'row'},el('small',{textContent:'今'}),now,el('small',{textContent:'新'}),next),
+  btn('この色に決定',()=>{color=hex;P.palette=[color,...(P.palette||[]).filter(c=>c!==color)].slice(0,24);if(tool!=='fill')tool='pen';save();close();buildEditor()},'main'));
+ update()}
 function fit(){const r=$('stage').getBoundingClientRect(),k=devicePixelRatio||1;view.width=r.width*k;view.height=r.height*k;vg.setTransform(k,0,0,k,0,0);
  zoom=Math.max(1,Math.min((r.width-16)/A.w,(r.height-16)/A.h));ox=(r.width-A.w*zoom)/2;oy=(r.height-A.h*zoom)/2;draw()}
 addEventListener('resize',()=>{if($('edit').classList.contains('show'))fit()});
