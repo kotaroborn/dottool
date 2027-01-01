@@ -65,5 +65,9 @@ const bridge=tile(g=>{R(g,0,0,32,32,'#8a5d38');for(let j=0;j<32;j+=8){R(g,0,j,32
 const post=art(8,24,g=>{R(g,1,3,6,20,'#6a452c');R(g,1,3,2,20,'#8a5f3c');R(g,1,1,6,3,'#b98555')});
 for(const id of['field','forest','cave'])SPEC[id].parts.push(['water','水(4コマ)',water(id==='cave'?'#1d3e63':'#2a6283')]);
 SPEC.forest.parts.push(['bridge','橋タイル',bridge]);
+const grass2=tile(g=>speck(g,0,0,'#8aab45',['#79983c','#a3c156','#b7b95a'],30,1,3));
+const flower=art(16,16,g=>{for(const[x,y,c]of[[3,4,'#fff3a8'],[9,2,'#ffffff'],[8,9,'#f6b1c8']]){R(g,x,y+1,5,1,c);R(g,x+2,y-1,1,5,c);R(g,x+2,y+1,1,1,'#e8933c');R(g,x+2,y+4,1,3,'#3f6a30')}},false);
+const pebble=art(16,16,g=>{blob(g,5,9,3,2,'#9c96a4');blob(g,11,11,2,1,'#b3adb0');blob(g,10,6,2,2,'#7d7886')});
+SPEC.field.parts.push(['grass2','色違いの草',grass2],['flower','花(飾り)',flower],['pebble','小石(飾り)',pebble]);
 window.FIELDS={SPEC,build,water,bridge,post};
 })();

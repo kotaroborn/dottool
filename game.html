@@ -23,6 +23,7 @@ canvas#gl{position:fixed;inset:0;width:100%;height:100%}
 <button id="talk">話す</button><div id="msg"></div><div id="err"></div>
 <script src="art.js"></script>
 <script src="maps.js"></script>
+<script src="mapkit.js"></script>
 <script>
 "use strict";
 const cv=document.getElementById('gl'),gl=cv.getContext('webgl',{antialias:false,alpha:false});
@@ -62,28 +63,38 @@ const board=(x,z,w,h,...uv)=>quad([x-w/2,h,z-h*.12],[x+w/2,h,z-h*.12],[x+w/2,0,z
 async function loadArt(){let d={};try{d=JSON.parse(localStorage.getItem('yoi_art')||'{}')}catch(e){}
  const im={};await Promise.all(Object.entries(d).map(([k,u])=>new Promise(ok=>{const i=new Image();i.onload=()=>{im[k]=i;ok()};i.onerror=ok;i.src=u})));return im;}
 const PLACES={village:'村',field:'草原',mountain:'山道',forest:'森',cave:'洞窟'};
+let mine=null;try{mine=JSON.parse(localStorage.getItem('yoi_mapdata'))}catch(e){}if(mine)PLACES.custom=mine.name;
 let place=new URLSearchParams(location.search).get('map');if(!PLACES[place]){try{place=localStorage.getItem('yoi_map')}catch(e){}}if(!PLACES[place])place='village';
 try{localStorage.setItem('yoi_map',place)}catch(e){}
-const village=place==='village',spec=FIELDS.SPEC[place],F=village?null:FIELDS.build(place,MW,MH);
+const village=place==='village',custom=place==='custom',kit=custom?'field':place,spec=FIELDS.SPEC[kit];
+const mask=custom?[...mine.mask].map(Number):null;
+const F=village?null:custom?{map:Array.from({length:MH},(_,z)=>Array(MW).fill('.')),lights:[],start:mine.start,objects:mine.objects.filter(o=>!MK.KINDS[o.t].flat).map(o=>{const k=MK.KINDS[o.t];return{key:o.t,x:o.x,z:o.z,w:k.w,h:k.h,solid:k.solid}})}:FIELDS.build(place,MW,MH);
+let waterFull=null;
+/* 自作マップ: 地面と水面の4コマを作る */
+function customGround(im){const arts={},art=k=>{if(arts[k])return arts[k];const i=im['field_'+k];if(i){const[c,g]=mk(i.width,i.height);g.drawImage(i,0,0);return arts[k]=c}return arts[k]=k==='water'?FIELDS.water()():spec.parts.find(p=>p[0]===k)[2]()};
+ const L=MK.layers();MK.paint(mask,MK.textures(art),L);const[c,g]=mk(MK.PW,MK.PH);g.putImageData(L.ground,0,0);MK.decals(g,mine.objects,art);
+ const frames=L.water.map(d=>{const[w,wg]=mk(MK.PW,MK.PH);wg.putImageData(d,0,0);return w});
+ if(waterFull)waterFull.forEach(t=>gl.deleteTexture(t));waterFull=mask.includes(3)?frames.map(tex):null;return c}
 if(F)F.map.forEach((row,z)=>map[z]=row);
 function fieldGround(im){const[c,g]=mk(MW*32,MH*32);for(let z=0;z<MH;z++)for(let x=0;x<MW;x++){const t=map[z][x],X=x*32,Y=z*32,key=t===','?'path':'floor';
   if(t==='~')R(g,X,Y,32,32,place==='cave'?'#1d3e63':'#2a6283');
-  else if(t==='='&&im[place+'_bridge'])g.drawImage(im[place+'_bridge'],X,Y,32,32);
+  else if(t==='='&&im[kit+'_bridge'])g.drawImage(im[kit+'_bridge'],X,Y,32,32);
   else if(t==='='){R(g,X,Y,32,32,'#8a5d38');for(let j=0;j<32;j+=8){R(g,X,Y+j,32,1,'#b98555');R(g,X,Y+j+7,32,1,'#4c2f1d')}}
-  else if(im[place+'_'+key])g.drawImage(im[place+'_'+key],X,Y,32,32);else spec.paint[key](g,X,Y);}
+  else if(im[kit+'_'+key])g.drawImage(im[kit+'_'+key],X,Y,32,32);else spec.paint[key](g,X,Y);}
  return c;}
 const C={dot:dot(),white,hero:frames(HERO)};
 if(village)Object.assign(C,{ground:ground(),wall:wall(true),side:wall(false),red:roof('#a8434a','#cf6459','#6e2a3c'),blue:roof('#3f5d8f','#5c80ad','#2a3a63'),tree:tree(),lamp:lamp(),elder:frames(ELDER),girl:frames(GIRL)});
-else{C.ground=fieldGround({});for(const[k,,make]of spec.parts)if(k!=='floor'&&k!=='path')C[k]=make();}
-const T={};for(const k in C)T[k]=tex(C[k]);
+else{C.ground=custom?null:fieldGround({});for(const[k,,make]of spec.parts)if(k!=='floor'&&k!=='path'&&k!=='water'&&k!=='bridge')C[k]=make();}
+const T={};for(const k in C)if(C[k])T[k]=tex(C[k]);
+if(custom)T.ground=tex(customGround({}));
 if(village)T.post=tex(FIELDS.post());
 let waterTex=null,waterUV=[];
 loadArt().then(im=>{
- if(!village){T.ground=tex(fieldGround(im));for(const k in C){const i=im[place+'_'+k];if(i)T[k]=tex(i);}}
+ if(!village){T.ground=tex(custom?customGround(im):fieldGround(im));for(const k in C){const i=im[kit+'_'+k];if(i)T[k]=tex(i);}}
  else{if(im.grass||im.path){const g=C.ground.getContext('2d');for(let z=0;z<MH;z++)for(let x=0;x<MW;x++){const i=map[z][x]==='.'?im.grass:map[z][x]===','?im.path:null;if(i){g.clearRect(x*32,z*32,32,32);g.drawImage(i,x*32,z*32,32,32);}}T.ground=tex(C.ground);}
   if(im.bridge){const g=C.ground.getContext('2d');for(let z=0;z<MH;z++)for(let x=0;x<MW;x++)if(map[z][x]==='='){g.clearRect(x*32,z*32,32,32);g.drawImage(im.bridge,x*32,z*32,32,32)}T.ground=tex(C.ground);}
   for(const k of['wall','side','red','blue','tree','lamp','post'])if(im[k])T[k]=tex(im[k]);}
- const wi=im[village?'water':place+'_water'];
+ const wi=custom?null:im[village?'water':place+'_water'];
  if(wi){const fr=[0,1,2,3].map(i=>{const[c,g]=mk(32,32);g.drawImage(wi,i*32,0,32,32,0,0,32,32);return c}).filter(c=>c.getContext('2d').getImageData(0,0,32,32).data.some((v,i)=>i%4===3&&v));if(fr.length)waterTex=fr.map(tex);}
  for(const k of['hero','elder','girl'])if(im[k]&&C[k]){const c=C[k],g=c.getContext('2d'),[t,tg]=mk(96,128);tg.drawImage(im[k],0,0);
   for(let y=0;y<128;y+=32)for(let x=0;x<96;x+=24)if(tg.getImageData(x,y,24,32).data.some((v,i)=>i%4===3&&v)){g.clearRect(x,y,24,32);g.drawImage(t,x,y,24,32,x,y,24,32);}T[k]=tex(c);}
@@ -121,6 +132,7 @@ pb.onclick=()=>{const k=Object.keys(PLACES);location.href='game.html?map='+k[(k.
 function solid(x,z){const r=.28;if(x<1||x>MW-1||z<2||z>MH-1)return true;
  if([x-r,x+r].some(a=>[z-r*.5,z+r*.5].some(b=>'~#'.includes((map[b|0]||[])[a|0]))))return true;
  if(houses.some(h=>x>h.x-r&&x<h.x+h.w+r&&z>h.z-r&&z<h.z+h.d+r))return true;
+ if(custom&&[[0,0],[r,0],[-r,0],[0,r*.5],[0,-r*.5]].some(([a,b])=>MK.kindAt(mask,x+a,z+b)===3))return true;
  if(objs.some(o=>o.solid&&Math.hypot(o.x-x,o.z-z)<o.solid))return true;
  return trees.some(t=>Math.hypot(t.x-x,t.z-z)<.5)||npcs.some(n=>Math.hypot(n.x-x,n.z-z)<.55)||lamps.some(l=>Math.hypot(l[0]-x,l[1]-z)<.35);}
 
@@ -184,8 +196,9 @@ function loop(ms){const time=ms/1000,dt=Math.min(.05,time-last);last=time;
  gl.uniform3fv(U.L,L.slice(0,8).flat());
 
  if(village)draw(T.ground,flat(-10,-10,MW+20,MH+20,-.02,.01,.01,.02,.02));
- else draw(T.white,flat(-10,-10,MW+20,MH+20,-.02),{col:{field:[.38,.58,.27,1],forest:[.18,.34,.22,1],mountain:[.4,.43,.3,1],cave:[.12,.1,.16,1]}[place]});
+ else draw(T.white,flat(-10,-10,MW+20,MH+20,-.02),{col:{custom:[.38,.58,.27,1],field:[.38,.58,.27,1],forest:[.18,.34,.22,1],mountain:[.4,.43,.3,1],cave:[.12,.1,.16,1]}[place]});
  draw(T.ground,flat(0,0,MW,MH,0));
+ if(waterFull)draw(waterFull[(time*4|0)%4],flat(0,0,MW,MH,.006));
  if(waterTex)draw(waterTex[(time*4|0)%waterTex.length],waterUV);else if(water.length)draw(T.ground,water,{mode:1});
  if(village)for(const x of[12,13.92])for(let z=21;z<=24;z+=1)draw(T.post,board(x+.04,z,.22,.66));
  if(batch.top){draw(T.top,batch.top);if(faces.f.length)draw(T.side,faces.f);if(faces.l.length)draw(T.side,faces.l,{shade:.75});if(faces.r.length)draw(T.side,faces.r,{shade:1.15});}
