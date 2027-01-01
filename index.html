@@ -31,7 +31,7 @@ small{color:#b4aad6}
 </style></head><body>
 <div id="home" class="scr show"><h1>ドット工房</h1><div class="row"><button class="main" id="newP">＋新しいプロジェクト</button><button id="newV">サンプル素材セット</button><button id="restore">バックアップ読込</button></div><div id="plist"></div></div>
 <div id="proj" class="scr"><div class="row"><button data-go="home">‹ 一覧</button><h1 id="pname" style="flex:1;margin:0"></h1><button id="pmenu">設定</button></div>
- <div id="pmeta"></div><div class="row"><button class="main" id="newA">＋素材</button><button class="main" id="mapbtn">マップ編集</button><button id="zip">PNGを全部出力</button><button id="backup">バックアップ</button><button id="village">マップで試す</button></div><div id="alist"></div></div>
+ <div id="pmeta"></div><div class="row"><button class="main" id="newA">＋素材</button><button class="main" id="mapbtn">マップ編集</button><button id="borrow">他の素材を使う</button><button id="zip">PNGを全部出力</button><button id="backup">バックアップ</button><button id="village">マップで試す</button></div><div id="alist"></div></div>
 <div id="edit" class="scr">
  <div class="row"><button id="back">‹ 戻る</button><span id="aname" style="flex:1"></span><small id="saved"></small><button id="amenu">出力・設定</button></div>
  <div class="strip" id="frames"></div>
@@ -119,14 +119,35 @@ $('restore').onclick=()=>pickFile('.json,application/json',async f=>{try{const p
  for(const a of p.assets){const i=await load(a._png);a.data=split(i,a.w,a.h,a.cols,a.rows);delete a._png;delete a.png}p.id=uid();p.updated=Date.now();addProject(p)}catch(e){alert('読み込めませんでした')}});
 const load=src=>new Promise((ok,ng)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=ng;i.src=src});
 
+/* ---- 他のプロジェクトの素材を使う（コピー / 共有） ---- */
+const source=l=>projects.find(p=>p.id===l.p)?.assets.find(a=>a.id===l.a);
+/* 大きさが違う時は、敷き詰めるか伸び縮みさせる */
+function fitData(src,t,fit){return Array.from({length:t.cols*t.rows},(_,i)=>{const[c,g]=mk(src.w,src.h);g.putImageData(new ImageData(new Uint8ClampedArray(src.data[i%src.data.length]),src.w,src.h),0,0);
+ const[d,dg]=mk(t.w,t.h);dg.imageSmoothingEnabled=false;if(fit==='tile'){for(let y=0;y<t.h;y+=src.h)for(let x=0;x<t.w;x+=src.w)dg.drawImage(c,x,y)}else dg.drawImage(c,0,0,t.w,t.h);
+ return new Uint8ClampedArray(dg.getImageData(0,0,t.w,t.h).data)})}
+/* 共有している素材を元の絵に合わせる。元が消えていたら今の絵を残して切り離す */
+function syncLinks(p){let n=0;for(const a of p.assets){if(!a.link)continue;n++;const src=source(a.link);if(src){a.data=fitData(src,a,a.link.fit);a.status=src.status}else delete a.link}
+ if(n)tx('readwrite',st=>st.put(p)).catch(()=>{})}
+function useOther(target,done){const list=projects.filter(p=>p!==P&&p.assets.some(a=>!empty(a)));
+ if(!list.length){alert('他のプロジェクトに、描いた素材がまだありません');return}
+ const pickAsset=p=>modal(el('b',{textContent:p.name+' の素材'}),...p.assets.filter(a=>!empty(a)).map(a=>el('div',{className:'card',onclick:()=>choose(p,a)},el('img',{src:sheet(a).toDataURL()}),el('div',{className:'grow'},el('b',{textContent:a.name}),el('br'),el('small',{textContent:`${a.w}×${a.h}`})))));
+ function choose(p,a){const differ=target&&(target.w!==a.w||target.h!==a.h);
+  const fit=el('select',{},el('option',{value:'tile',textContent:'繰り返して敷き詰める'}),el('option',{value:'stretch',textContent:'伸び縮みさせて合わせる'}));
+  const use=share=>{const src=a.link&&source(a.link)?a.link:{p:p.id,a:a.id};
+   let t=target;if(!t){t=asset(a.name,a.w,a.h,a.cols,a.rows);P.assets.push(t)}
+   t.data=fitData(a,t,differ?fit.value:'stretch');t.status=a.status;if(share)t.link={p:src.p,a:src.a,fit:differ?fit.value:'stretch'};else delete t.link;save();close();done(t)};
+  modal(el('b',{textContent:`「${a.name}」を使う`}),...(differ?[el('small',{textContent:`大きさが違います（${a.w}×${a.h} → ${target.w}×${target.h}）`}),fit]:[]),
+   btn('コピー（ここで自由に描き直せる）',()=>use(false),'main'),btn('共有（元を直すとここも変わる）',()=>use(true),'main'))}
+ modal(el('b',{textContent:'どのプロジェクトから？'}),...list.map(p=>btn(p.name,()=>pickAsset(p))))}
+
 /* ---- プロジェクト画面 ---- */
-function renderProj(){$('pname').textContent=P.name;
+function renderProj(){syncLinks(P);$('pname').textContent=P.name;
  const memo=el('textarea',{value:P.memo||'',placeholder:'メモ・やること',rows:2,style:'width:100%'});memo.oninput=()=>{P.memo=memo.value;save()};$('pmeta').replaceChildren(memo);
  $('mapbtn').style.display=P.map==='field'?'':'none';$('village').style.display=P.assets.some(a=>a.role)?'':'none';
   const add=missing();
  $('alist').replaceChildren(...(add.length?[btn(`サンプルの追加分を入れる（${add.map(v=>v[1]).join('・')}）`,()=>{P.assets.push(...missing().map(fromSample));save();renderProj()},'main')]:[]),...P.assets.map(a=>{const img=el('img',{src:empty(a)&&a.under?a.under:sheet(a).toDataURL(),style:empty(a)?'opacity:.35':''});
   const st=btn(a.status,e=>{e.stopPropagation();a.status=STATUS[(STATUS.indexOf(a.status)+1)%3];save();renderProj()},a.status==='完成'?'main':'');
-  return el('div',{className:'card',style:'margin-bottom:8px',onclick:()=>openAsset(a)},img,el('div',{className:'grow'},el('b',{textContent:a.name}),el('br'),el('small',{textContent:`${a.w}×${a.h}`+(a.cols*a.rows>1?`　${a.cols}コマ×${a.rows}段`:'')})),st)}))}
+  return el('div',{className:'card',style:'margin-bottom:8px',onclick:()=>openAsset(a)},img,el('div',{className:'grow'},el('b',{textContent:a.name}),el('br'),el('small',{textContent:`${a.w}×${a.h}`+(a.cols*a.rows>1?`　${a.cols}コマ×${a.rows}段`:'')+(a.link?'　🔗共有':'')})),st)}))}
 $('pmenu').onclick=()=>modal(btn('名前を変更',()=>{const n=prompt('プロジェクト名',P.name);if(n){P.name=n;save();renderProj();close()}}),
  btn('複製',()=>{const p=structuredClone(P);p.id=uid();p.name+=' のコピー';p.updated=Date.now();close();addProject(p)}),
  btn('プロジェクトを削除',async()=>{if(!confirm(`「${P.name}」を削除しますか？元に戻せません`))return;clearTimeout(timer);dirty=null;await tx('readwrite',s=>s.delete(P.id));projects=projects.filter(p=>p!==P);close();show('home')},'warn'));
@@ -152,7 +173,8 @@ $('zip').onclick=async()=>{const files=[],used={};for(const a of P.assets){if(em
  files.length?ready(zip(files),safe(P.name)+'.zip'):alert('描いた素材がまだありません')};
 $('backup').onclick=()=>{const p={...P,assets:P.assets.map(a=>{const{data,...o}=a;return{...o,png:sheet(a).toDataURL()}})};ready(new Blob([JSON.stringify(p)],{type:'application/json'}),safe(P.name)+'_backup.json')};
 $('mapbtn').onclick=()=>openMap();
-function applyArt(d){const apply=p=>p.assets.forEach(a=>{if(!a.role)return;if(!empty(a))d[a.role]=sheet(a).toDataURL();else if(!CHARS.includes(a.role))delete d[a.role]});
+$('borrow').onclick=()=>useOther(null,()=>renderProj());
+function applyArt(d){const apply=p=>(syncLinks(p),p.assets).forEach(a=>{if(!a.role)return;if(!empty(a))d[a.role]=sheet(a).toDataURL();else if(!CHARS.includes(a.role))delete d[a.role]});
  apply(P);
  /* キャラはキャラ用プロジェクトの絵を優先する */
  projects.filter(p=>p.map==='chars').sort((a,b)=>(a===P)-(b===P)||a.updated-b.updated).forEach(apply);}
@@ -162,7 +184,10 @@ $('village').onclick=async()=>{let d={};try{d=JSON.parse(localStorage.getItem('y
 const BASE=['#1e1222','#ffffff','#8d8796','#5a3a26','#8a5f3c','#d9c39a','#f6c9a0','#d8483f','#8e2c40','#e8933c','#ffd96b','#fffFc8','#4f7a42','#77a352','#2c5a45','#2f6f8f','#3f5d8f','#6c5391','#a8865c','#e98f7d'].map(c=>c.toLowerCase());
 let tool='pen',color=BASE[0],F=0,zoom=8,ox=0,oy=0,mirror=false,grid=true,undo=[],redo=[],underImg=null;
 const view=$('view'),vg=view.getContext('2d');
-async function openAsset(a){A=a;F=0;undo=[];redo=[];underImg=null;refImg=null;if(a.under)underImg=await load(a.under);if(a.ref?.img)refImg=await load(a.ref.img);show('edit')}
+async function openAsset(a){const src=a.link&&source(a.link);
+ if(src){const sp=projects.find(p=>p.id===a.link.p);modal(el('p',{textContent:`「${sp.name}」の「${src.name}」を共有しています`}),
+  btn('元の絵を開いて直す',()=>{close();P=sp;openAsset(src)},'main'),btn('共有をやめて、ここだけ直す',()=>{delete a.link;save();close();openAsset(a)}),btn('別の素材に変える',()=>useOther(a,()=>renderProj())));return}
+ delete a.link;A=a;F=0;undo=[];redo=[];underImg=null;refImg=null;if(a.under)underImg=await load(a.under);if(a.ref?.img)refImg=await load(a.ref.img);show('edit')}
 /* ---- 下敷き(透かし): サンプル / 基準コマ / 前コマ / 別の素材 / 画像 ---- */
 let refImg=null;
 const ref=()=>A.ref||(A.ref={mode:A.under?'sample':'none',frame:0,op:.35});
@@ -257,6 +282,7 @@ $('amenu').onclick=()=>{const name=el('input',{value:A.name});name.onchange=()=>
  const out=k=>btn(`PNG ${k}倍`,async()=>ready(await png(A,k),safe(A.name)+(k>1?`@${k}x`:'')+'.png'));
  modal(field('名前',name),el('div',{className:'row'},out(1),out(2),out(4)),
   ...(['wall','side','red'].includes(A.role)?[btn('家を立体で見る',house3d)]:[]),
+  btn('他のプロジェクトの素材に差し替える',()=>useOther(A,t=>{undo=[];redo=[];flush();show('proj')})),
   btn('PNGをこの素材に読み込む',()=>pickFile('image/*',async f=>{const i=await load(URL.createObjectURL(f));A.data=split(i,A.w,A.h,A.cols,A.rows);undo=[];redo=[];changed();close()})),
   btn('複製',()=>{const a=structuredClone(A);a.id=uid();a.name+=' のコピー';delete a.role;P.assets.push(a);save();close();openAsset(a)}),
   btn('この素材を削除',()=>{if(!confirm(`「${A.name}」を削除しますか？`))return;P.assets=P.assets.filter(a=>a!==A);save();close();show('proj')},'warn'))};
