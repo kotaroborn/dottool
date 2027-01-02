@@ -28,25 +28,41 @@ small{color:#b4aad6}
 #house .o{position:relative;width:0;height:0;transform-style:preserve-3d}
 #house .f{position:absolute;image-rendering:pixelated;background-size:100% 100%;backface-visibility:visible}
 #anim{image-rendering:pixelated;background:#100c22;border-radius:8px;align-self:center;max-width:100%}
+h1{margin:0}
+.top{display:flex;gap:6px;align-items:center;min-height:48px;flex:none}.top .t{flex:1;min-width:0;font-weight:bold;font-size:16px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.top button{min-width:42px;height:40px}
+.grid{display:grid;gap:8px}.g3{grid-template-columns:repeat(3,minmax(0,1fr))}.g4{grid-template-columns:repeat(4,minmax(0,1fr))}.g2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.tile{background:#261f47;border-radius:12px;padding:8px;display:flex;flex-direction:column;align-items:center;gap:4px;min-width:0;border:1px solid transparent}
+.tile img,.tile .ph{width:100%;height:72px;object-fit:contain;image-rendering:pixelated;background:#100c22;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:28px;color:#b4aad6}
+.tile b{font-size:12px;width:100%;text-align:center;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.tile small{font-size:11px}
+.tile.add{border:1px dashed #6a5ca0;background:none}
+.body{flex:1;overflow:auto;min-height:0;display:flex;flex-direction:column;gap:8px;padding-bottom:4px}
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:4px;background:#100c22;border-radius:12px;padding:4px;flex:none}.seg button{border:0;background:none;padding:9px 2px}.seg button.on{background:#d9a441}
+.tools{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;flex:none}.tools button{height:42px;padding:4px;font-size:13px;overflow:hidden;white-space:nowrap}
+button.go{width:100%;height:50px;font-size:16px;flex:none;margin-bottom:6px}
+.sec{color:#b4aad6;font-size:12px;margin-top:4px}
+#edit,#map,#proj{overflow:hidden}
 input.hue{-webkit-appearance:none;appearance:none;height:22px;padding:0;border-radius:11px;background:linear-gradient(90deg,#f00,#ff0,#0f0,#0ff,#00f,#f0f,#f00)}
 input.hue::-webkit-slider-thumb{-webkit-appearance:none;width:26px;height:26px;border-radius:50%;background:#fff;border:3px solid #1b1535}
 </style></head><body>
-<div id="home" class="scr show"><h1>ドット工房</h1><div class="row"><button class="main" id="newP">＋新しいプロジェクト</button><button id="newV">サンプル素材セット</button><button id="restore">バックアップ読込</button></div><div id="plist"></div></div>
-<div id="proj" class="scr"><div class="row"><button data-go="home">‹ 一覧</button><h1 id="pname" style="flex:1;margin:0"></h1><button id="pmenu">設定</button></div>
- <div id="pmeta"></div><div class="row"><button class="main" id="newA">＋素材</button><button class="main" id="mapbtn">マップ編集</button><button id="borrow">他の素材を使う</button><button id="zip">PNGを全部出力</button><button id="backup">バックアップ</button><button id="village">マップで試す</button></div><div id="alist"></div></div>
+<div id="home" class="scr show"><div class="top"><h1 class="t">ドット工房</h1><button class="main" id="new">＋ 新規</button></div><div id="plist" class="grid g2"></div>
+ <div hidden><button id="newP"></button><button id="newV"></button><button id="restore"></button></div></div>
+<div id="proj" class="scr"><div class="top"><button data-go="home">‹</button><span class="t" id="pname"></span><button id="pmenu">⋯</button></div>
+ <div class="seg" id="ptabs"></div><div class="body" id="pbody"></div><button class="main go" id="try">▶ 歩いて試す</button></div>
 <div id="edit" class="scr">
- <div class="row"><button id="back">‹ 戻る</button><span id="aname" style="flex:1"></span><small id="saved"></small><button id="amenu">出力・設定</button></div>
+ <div class="top"><button id="back">‹</button><span class="t"><span id="aname"></span> <small id="saved"></small></span><button id="undo">↶</button><button id="redo">↷</button><button id="amenu">⋯</button></div>
  <div class="strip" id="frames"></div>
  <div id="stage"><canvas id="view"></canvas></div>
- <div class="strip" id="tools"></div>
  <div class="strip" id="pal"></div>
+ <div class="tools" id="tools" style="padding-bottom:6px"></div>
 </div>
 <div id="modal"><div id="mbody"></div></div>
 <div id="map" class="scr">
- <div class="row"><button id="mback">‹ 戻る</button><span id="mname" style="flex:1"></span><button id="mmenu">一覧・出力</button><button id="mtest" class="main">歩いて試す</button></div>
- <div id="mstage" style="flex:1;min-height:200px;position:relative;overflow:hidden;background:#100c22;border-radius:10px;touch-action:none"><canvas id="mview" style="position:absolute;inset:0;width:100%;height:100%"></canvas></div>
- <div class="strip" id="mopts" style="align-items:center;min-height:42px"></div>
- <div class="strip" id="mtools"></div>
+ <div class="top"><button id="mback">‹</button><span class="t" id="mname"></span><button id="mundo">↶</button><button id="mmenu">⋯</button></div>
+ <div id="mstage" style="flex:1;min-height:180px;position:relative;overflow:hidden;background:#100c22;border-radius:10px;touch-action:none"><canvas id="mview" style="position:absolute;inset:0;width:100%;height:100%"></canvas></div>
+ <div class="seg" id="mmodes"></div>
+ <div id="mopts" style="flex:none;min-height:92px;display:flex;flex-direction:column;gap:6px;justify-content:center"></div>
+ <button id="mtest" class="main go">▶ 歩いて試す</button>
 </div>
 <input type="file" id="file" hidden>
 <script src="art.js"></script>
@@ -96,10 +112,13 @@ const asset=(name,w,h,cols,rows)=>({id:uid(),name,w,h,cols,rows,status:'未着�
 const STATUS=['未着手','作業中','完成'];
 
 /* ---- プロジェクト一覧 ---- */
+const thumb=p=>{const a=p.assets.find(a=>!empty(a))||p.assets.find(a=>a.under);return a?el('img',{src:empty(a)?a.under:sheet(a).toDataURL()}):el('div',{className:'ph',textContent:'◇'})};
 function renderHome(){$('plist').replaceChildren(...projects.sort((a,b)=>b.updated-a.updated).map(p=>{
  const done=p.assets.filter(a=>a.status==='完成').length;
- return el('div',{className:'card',style:'margin-bottom:8px',onclick:()=>{P=p;show('proj')}},el('div',{className:'grow'},el('b',{textContent:p.name}),el('br'),el('small',{textContent:`素材${p.assets.length}・完成${done}　更新 ${new Date(p.updated).toLocaleDateString('ja-JP')}`})),el('span',{textContent:'›'}))}));
- if(!projects.length)$('plist').append(el('p',{textContent:'プロジェクトはまだありません。「村の素材セット」を選ぶと、試作の村の素材を下絵つきで描けます。'}))}
+ return el('div',{className:'tile',onclick:()=>{P=p;tab='assets';show('proj')}},thumb(p),el('b',{textContent:p.name}),el('small',{textContent:`素材${p.assets.length}・完成${done}`}))}));
+ if(!projects.length)$('plist').append(el('p',{style:'grid-column:1/-1',textContent:'右上の「＋ 新規」から始めます。サンプルを選ぶと、下敷きつきの素材がそろいます。'}))}
+$('new').onclick=()=>modal(el('b',{textContent:'新しく作る'}),
+ btn('サンプルから作る',()=>$('newV').onclick(),'main'),btn('空のプロジェクト',()=>{close();$('newP').onclick()}),btn('バックアップを読み込む',()=>{close();$('restore').onclick()}));
 function addProject(p){projects.push(p);P=p;save();flush();show('proj')}
 $('newP').onclick=()=>{const n=prompt('プロジェクト名','新しいゲーム');if(n)addProject({id:uid(),name:n,memo:'',assets:[],palette:[],updated:Date.now()})};
 const CHARS=['hero','elder','girl'];
@@ -143,17 +162,28 @@ function useOther(target,done){const list=projects.filter(p=>p!==P&&p.assets.som
  modal(el('b',{textContent:'どのプロジェクトから？'}),...list.map(p=>btn(p.name,()=>pickAsset(p))))}
 
 /* ---- プロジェクト画面 ---- */
+let tab='assets';
+const STAT={'未着手':['○','#b4aad6'],'作業中':['◐','#ffd96b'],'完成':['●','#7fd6a0']};
+const mapOf=()=>P.map||(P.assets.some(a=>a.role==='wall')?'village':null);
 function renderProj(){syncLinks(P);$('pname').textContent=P.name;
- const memo=el('textarea',{value:P.memo||'',placeholder:'メモ・やること',rows:2,style:'width:100%'});memo.oninput=()=>{P.memo=memo.value;save()};$('pmeta').replaceChildren(memo);
- $('mapbtn').style.display=P.map==='field'?'':'none';$('village').style.display=P.assets.some(a=>a.role)?'':'none';
-  const add=missing();
- $('alist').replaceChildren(...(add.length?[btn(`サンプルの追加分を入れる（${add.map(v=>v[1]).join('・')}）`,()=>{P.assets.push(...missing().map(fromSample));save();renderProj()},'main')]:[]),...P.assets.map(a=>{const img=el('img',{src:empty(a)&&a.under?a.under:sheet(a).toDataURL(),style:empty(a)?'opacity:.35':''});
-  const st=btn(a.status,e=>{e.stopPropagation();a.status=STATUS[(STATUS.indexOf(a.status)+1)%3];save();renderProj()},a.status==='完成'?'main':'');
-  return el('div',{className:'card',style:'margin-bottom:8px',onclick:()=>openAsset(a)},img,el('div',{className:'grow'},el('b',{textContent:a.name}),el('br'),el('small',{textContent:`${a.w}×${a.h}`+(a.cols*a.rows>1?`　${a.cols}コマ×${a.rows}段`:'')+(a.link?'　🔗共有':'')})),st)}))}
+ $('ptabs').replaceChildren(...[['assets','素材'],['maps','マップ'],['manage','管理']].map(([id,n])=>btn(n,()=>{tab=id;renderProj()},tab===id?'on':'')));
+ $('try').style.display=P.assets.some(a=>a.role)||P.maps?.length?'':'none';
+ const B=$('pbody');
+ if(tab==='assets'){B.replaceChildren(el('div',{className:'grid g3'},...P.assets.map(a=>{const[mark,col]=STAT[a.status];
+   return el('div',{className:'tile',onclick:()=>openAsset(a)},el('img',{src:empty(a)&&a.under?a.under:sheet(a).toDataURL(),style:empty(a)?'opacity:.35':''}),el('b',{textContent:a.name}),el('small',{style:'color:'+col,textContent:mark+' '+a.status+(a.link?' 🔗':'')}))}),
+   el('div',{className:'tile add',onclick:addMenu},el('div',{className:'ph',style:'background:none',textContent:'＋'}),el('b',{textContent:'素材を追加'}),el('small',{textContent:missing().length?'追加サンプルあり':' '}))))}
+ else if(tab==='maps'){if(P.map!=='field')B.replaceChildren(el('p',{textContent:'マップ編集は、今は「草原」のプロジェクトで使えます。この場所は「▶ 歩いて試す」で見本の地形を歩けます。'}));
+   else B.replaceChildren(...(P.maps||[]).map(m=>el('div',{className:'card',onclick:()=>openMap(m.id)},el('div',{className:'grow'},el('b',{textContent:m.name}),el('br'),el('small',{textContent:`置いた物 ${m.objects.length}`})),el('span',{textContent:'編集 ›'}))),
+     btn('＋ 新しいマップ',()=>createMap(),'main'))}
+ else{const memo=el('textarea',{value:P.memo||'',placeholder:'メモ・やること',rows:5,style:'width:100%'});memo.oninput=()=>{P.memo=memo.value;save()};
+   B.replaceChildren(el('div',{className:'sec',textContent:'メモ'}),memo,el('div',{className:'sec',textContent:'書き出し'}),btn('素材PNGをまとめて保存（ZIP）',()=>zipBtn.onclick()),btn('プロジェクトのバックアップを保存',()=>backupBtn.onclick()))}}
+function addMenu(){const add=missing();modal(el('b',{textContent:'素材を追加'}),btn('新しく描く',()=>newABtn.onclick(),'main'),btn('他のプロジェクトから使う',()=>useOther(null,()=>renderProj())),
+ ...(add.length?[btn(`追加サンプルを入れる（${add.map(v=>v[1]).join('・')}）`,()=>{P.assets.push(...missing().map(fromSample));save();close();renderProj()})]:[]))}
+$('try').onclick=()=>{if(P.map==='field'&&P.maps?.length)modal(el('b',{textContent:'どこを歩く？'}),...P.maps.map(m=>btn(m.name,()=>testMap(m),'main')),btn('見本の草原',tryPlace));else tryPlace()};
 $('pmenu').onclick=()=>modal(btn('名前を変更',()=>{const n=prompt('プロジェクト名',P.name);if(n){P.name=n;save();renderProj();close()}}),
  btn('複製',()=>{const p=structuredClone(P);p.id=uid();p.name+=' のコピー';p.updated=Date.now();close();addProject(p)}),
  btn('プロジェクトを削除',async()=>{if(!confirm(`「${P.name}」を削除しますか？元に戻せません`))return;clearTimeout(timer);dirty=null;await tx('readwrite',s=>s.delete(P.id));projects=projects.filter(p=>p!==P);close();show('home')},'warn'));
-$('newA').onclick=()=>{const name=el('input',{value:'素材'+(P.assets.length+1)}),sel=el('select',{},...PRESETS.map((p,i)=>el('option',{value:i,textContent:p[0]})));
+const newABtn={};newABtn.onclick=()=>{const name=el('input',{value:'素材'+(P.assets.length+1)}),sel=el('select',{},...PRESETS.map((p,i)=>el('option',{value:i,textContent:p[0]})));
  const num=v=>el('input',{type:'number',value:v,min:1,style:'width:5em'}),w=num(32),h=num(32),c=num(1),r=num(1);
  sel.onchange=()=>{const p=PRESETS[sel.value];w.value=p[1];h.value=p[2];c.value=p[3];r.value=p[4]};
  modal(el('b',{textContent:'新しい素材'}),field('名前',name),field('種類',sel),field('幅',w),field('高さ',h),field('横のコマ',c),field('縦の段',r),
@@ -171,16 +201,14 @@ function zip(files){const enc=new TextEncoder(),parts=[],dir=[];let off=0,dl=0;
  return new Blob([...parts,...dir,head([[0x06054b50,4],[0,2],[0,2],[files.length,2],[files.length,2],[dl,4],[off,4],[0,2]])],{type:'application/zip'})}
 /* 共有ボタンはタップ直後でないと開かないので、準備してからもう一度押す */
 const ready=(blob,name)=>modal(el('p',{textContent:name+' の準備ができました'}),btn('保存・共有',()=>share(blob,name),'main'));
-$('zip').onclick=async()=>{const files=[],used={};for(const a of P.assets){if(empty(a))continue;let n=safe(a.name);used[n]=(used[n]||0)+1;if(used[n]>1)n+='_'+used[n];files.push([n+'.png',new Uint8Array(await(await png(a)).arrayBuffer())])}
+const zipBtn={};zipBtn.onclick=async()=>{const files=[],used={};for(const a of P.assets){if(empty(a))continue;let n=safe(a.name);used[n]=(used[n]||0)+1;if(used[n]>1)n+='_'+used[n];files.push([n+'.png',new Uint8Array(await(await png(a)).arrayBuffer())])}
  files.length?ready(zip(files),safe(P.name)+'.zip'):alert('描いた素材がまだありません')};
-$('backup').onclick=()=>{const p={...P,assets:P.assets.map(a=>{const{data,...o}=a;return{...o,png:sheet(a).toDataURL()}})};ready(new Blob([JSON.stringify(p)],{type:'application/json'}),safe(P.name)+'_backup.json')};
-$('mapbtn').onclick=()=>openMap();
-$('borrow').onclick=()=>useOther(null,()=>renderProj());
+const backupBtn={};backupBtn.onclick=()=>{const p={...P,assets:P.assets.map(a=>{const{data,...o}=a;return{...o,png:sheet(a).toDataURL()}})};ready(new Blob([JSON.stringify(p)],{type:'application/json'}),safe(P.name)+'_backup.json')};
 function applyArt(d){const apply=p=>(syncLinks(p),p.assets).forEach(a=>{if(!a.role)return;if(!empty(a))d[a.role]=sheet(a).toDataURL();else if(!CHARS.includes(a.role))delete d[a.role]});
  apply(P);
  /* キャラはキャラ用プロジェクトの絵を優先する */
  projects.filter(p=>p.map==='chars').sort((a,b)=>(a===P)-(b===P)||a.updated-b.updated).forEach(apply);}
-$('village').onclick=async()=>{let d={};try{d=JSON.parse(localStorage.getItem('yoi_art')||'{}')}catch(e){}applyArt(d);
+const tryPlace=async()=>{let d={};try{d=JSON.parse(localStorage.getItem('yoi_art')||'{}')}catch(e){}applyArt(d);
  try{localStorage.setItem('yoi_art',JSON.stringify(d))}catch(e){alert('マップに反映できませんでした');return}await flush();location.href=P.map==='chars'?'game.html':'game.html?map='+(P.map||'village')};
 /* ---- 編集画面 ---- */
 const BASE=['#1e1222','#ffffff','#8d8796','#5a3a26','#8a5f3c','#d9c39a','#f6c9a0','#d8483f','#8e2c40','#e8933c','#ffd96b','#fffFc8','#4f7a42','#77a352','#2c5a45','#2f6f8f','#3f5d8f','#6c5391','#a8865c','#e98f7d'].map(c=>c.toLowerCase());
@@ -206,7 +234,7 @@ function refCanvas(){const R=ref(),[c,g]=mk(A.w,A.h);g.imageSmoothingEnabled=fal
 function refMenu(){const R=ref(),set=o=>{Object.assign(R,o);save();close();buildEditor();draw()};
  const op=el('input',{type:'range',min:10,max:80,value:R.op*100,style:'flex:1'});op.oninput=()=>{R.op=op.value/100;save();draw()};
  const others=P.assets.filter(a=>a!==A&&!empty(a));const sel=el('select',{},el('option',{value:'',textContent:'別の素材を選ぶ…'}),...others.map(a=>el('option',{value:a.id,textContent:a.name})));sel.onchange=()=>sel.value&&set({mode:'asset',asset:sel.value});
- modal(el('b',{textContent:'下敷き（今：'+refName()+'）'}),
+ modal(el('b',{textContent:'下敷き（今：'+refName()+'）'}),btn('下敷きを今のコマにコピー',()=>{close();copyRef()}),el('div',{className:'sec',textContent:'下敷きを選ぶ'}),
   btn(`いま開いている「${frameName(F)}」を基準にする`,()=>set({mode:'base',frame:F}),'main'),
   ...(A.cols*A.rows>1?[btn('ひとつ前のコマ',()=>set({mode:'prev'}))]:[]),
   ...(underImg?[btn('サンプル',()=>set({mode:'sample'}))]:[]),
@@ -219,15 +247,16 @@ function buildEditor(){$('aname').textContent=A.name;$('saved').textContent='';
  const n=A.cols*A.rows,dirs=A.cols===4&&A.rows===4?['下','左','右','上']:null;
  $('frames').style.display=n>1?'':'none';
  $('frames').replaceChildren(...(n>1?[btn('▶再生',play),...Array.from({length:n},(_,i)=>btn(dirs?dirs[i/4|0]+(i%4+1):`${(i/A.cols|0)+1}-${i%A.cols+1}`,()=>{F=i;buildEditor();draw()},i===F?'on':''))]:[]));
- const T=(id,label)=>btn(label,()=>{tool=id;buildEditor()},tool===id?'on':'');
- const toggle=(label,v,f)=>btn(label,()=>{f();buildEditor();draw()},v?'on':'');
- $('tools').replaceChildren(T('pen','ペン'),T('erase','消しゴム'),T('fill','塗り'),T('pick','スポイト'),T('move','移動'),btn('↶',()=>hist(undo,redo)),btn('↷',()=>hist(redo,undo)),
-  toggle('左右対称',mirror,()=>mirror=!mirror),toggle('マス目',grid,()=>grid=!grid),btn('下敷き：'+refName(),refMenu,ref().mode!=='none'?'on':''),btn('下敷きをコピー',copyRef),
-  ...(n>1?[btn('前コマをコピー',()=>{if(!F)return;push();A.data[F].set(A.data[F-1]);changed()})]:[]),
-  btn('左右反転',()=>{push();const f=A.data[F],o=f.slice();for(let y=0;y<A.h;y++)for(let x=0;x<A.w;x++)f.set(o.subarray((y*A.w+A.w-1-x)*4,(y*A.w+A.w-x)*4),(y*A.w+x)*4);changed()}),btn('全体表示',()=>{fit()}));
+const T=(id,label)=>btn(label,()=>{tool=id;buildEditor()},tool===id?'on':'');
+ $('tools').replaceChildren(T('pen','ペン'),T('erase','消しゴム'),T('fill','塗り'),T('pick','スポイト'),btn('下敷き',refMenu),btn(mirror?'その他（対称中）':'その他',otherMenu));
  const cols=[...new Set([...(P.palette||[]),...BASE])];
  const inp=el('button',{textContent:'＋',title:'色を作る',onclick:pickColor,style:'width:44px'});
  $('pal').replaceChildren(inp,...cols.map(c=>el('button',{style:'background:'+c,className:c===color?'on':'',onclick:()=>{color=c;if(tool==='erase'||tool==='pick')tool='pen';buildEditor()}})))}
+function otherMenu(){const n=A.cols*A.rows,again=f=>()=>{f();buildEditor();draw();otherMenu()};
+ modal(el('div',{className:'sec',textContent:'表示と描き方'}),el('div',{className:'grid g2'},btn('左右対称 '+(mirror?'ON':'OFF'),again(()=>mirror=!mirror),mirror?'on':''),btn('マス目 '+(grid?'ON':'OFF'),again(()=>grid=!grid),grid?'on':'')),
+  el('div',{className:'sec',textContent:'このコマを操作'}),btn('左右反転',()=>{push();const f=A.data[F],o=f.slice();for(let y=0;y<A.h;y++)for(let x=0;x<A.w;x++)f.set(o.subarray((y*A.w+A.w-1-x)*4,(y*A.w+A.w-x)*4),(y*A.w+x)*4);changed();close()}),
+  ...(n>1?[btn('前のコマをコピー',()=>{if(F){push();A.data[F].set(A.data[F-1]);changed()}close()})]:[]),btn('全体を表示',()=>{close();fit()}))}
+$('undo').onclick=()=>hist(undo,redo);$('redo').onclick=()=>hist(redo,undo);
 /* 色作り: 決定を押すまで確定しない */
 function toHsv(hex){const[r,g,b]=rgb(hex).map(v=>v/255),mx=Math.max(r,g,b),d=mx-Math.min(r,g,b);let h=0;if(d)h=mx===r?((g-b)/d+6)%6:mx===g?(b-r)/d+2:(r-g)/d+4;return[h*60,mx?d/mx:0,mx]}
 const toHex=(h,s,v)=>'#'+[5,3,1].map(n=>{const k=(n+h/60)%6;return Math.round(255*(v-v*s*Math.max(0,Math.min(k,4-k,1)))).toString(16).padStart(2,'0')}).join('');
@@ -302,7 +331,8 @@ function house3d(){const url=role=>{const a=P.assets.find(x=>x.role===role);retu
  modal(el('small',{textContent:'横になぞると回転'}),box)}
 $('amenu').onclick=()=>{const name=el('input',{value:A.name});name.onchange=()=>{A.name=name.value||A.name;$('aname').textContent=A.name;save()};
  const out=k=>btn(`PNG ${k}倍`,async()=>ready(await png(A,k),safe(A.name)+(k>1?`@${k}x`:'')+'.png'));
- modal(field('名前',name),el('div',{className:'row'},out(1),out(2),out(4)),
+ const st=el('select',{},...STATUS.map(v=>el('option',{value:v,textContent:v,selected:v===A.status})));st.onchange=()=>{A.status=st.value;save()};
+ modal(field('名前',name),field('状態',st),el('div',{className:'sec',textContent:'PNGで保存'}),el('div',{className:'grid g3'},out(1),out(2),out(4)),el('div',{className:'sec',textContent:'素材の操作'}),
   ...(['wall','side','red'].includes(A.role)?[btn('家を立体で見る',house3d)]:[]),
   btn('他のプロジェクトの素材に差し替える',()=>useOther(A,t=>{undo=[];redo=[];flush();show('proj')})),
   btn('PNGをこの素材に読み込む',()=>pickFile('image/*',async f=>{const i=await load(URL.createObjectURL(f));A.data=split(i,A.w,A.h,A.cols,A.rows);undo=[];redo=[];changed();close()})),

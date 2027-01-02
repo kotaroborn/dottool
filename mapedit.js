@@ -9,6 +9,7 @@ const pack=()=>{M.raw.mask=M.mask.join('')};
 const unpack=raw=>({raw,mask:[...raw.mask].map(Number)});
 const put=()=>{pack();save()};
 const newMap=name=>{const b=MK.blank();return{id:uid(),name,mask:b.mask.join(''),objects:[],start:b.start}};
+window.createMap=()=>{P.maps=P.maps||[];const m=newMap('草原'+(P.maps.length+1));P.maps.push(m);save();openMap(m.id)};
 window.openMap=id=>{P.maps=P.maps||[];if(!P.maps.length){P.maps.push(newMap('草原1'));save()}
  const raw=P.maps.find(m=>m.id===id)||P.maps[0];M=unpack(raw);hist=[];arts={};tx=MK.textures(art);L=MK.layers();[ground]=mk(MK.PW,MK.PH);show('map');
  redraw();ui();requestAnimationFrame(()=>{size();zoom=cv.clientWidth/14;ox=cv.clientWidth/2-M.raw.start.x*zoom;oy=cv.clientHeight/2-M.raw.start.z*zoom;draw()})};
@@ -23,13 +24,14 @@ function draw(){if(!M)return;const W=cv.clientWidth,H=cv.clientHeight;g.clearRec
  for(const o of M.raw.objects){const k=MK.KINDS[o.t];if(k.solid){g.fillStyle='#ff5a';g.beginPath();g.arc(ox+o.x*zoom,oy+o.z*zoom,2.5,0,7);g.fill()}}
  const s=M.raw.start,x=ox+s.x*zoom,y=oy+s.z*zoom;g.fillStyle='#d8483f';g.strokeStyle='#fff';g.lineWidth=2;g.beginPath();g.arc(x,y,Math.max(6,zoom*.35),0,7);g.fill();g.stroke();g.fillStyle='#fff';g.font='11px sans-serif';g.textAlign='center';g.fillText('開始',x,y-Math.max(9,zoom*.5));
  g.strokeStyle='#fff8';g.setLineDash([6,4]);g.strokeRect(ox+zoom,oy+2*zoom,(MK.W-2)*zoom,(MK.H-3)*zoom);g.setLineDash([])}
-const TOOLS=[[2,'道'],[3,'水'],[1,'色違いの草'],[0,'草に戻す'],['place','置く'],['drag','動かす'],['del','消す'],['start','開始位置'],['pan','画面移動']];
+const MODES=[['paint','塗る',2],['put','置く','place'],['fix','直す','drag']];
+const modeOf=()=>typeof tool==='number'?'paint':tool==='place'?'put':'fix';
 function ui(){$('mname').textContent=M.raw.name;
- $('mtools').replaceChildren(btn('↶戻す',back),...TOOLS.map(([id,n])=>btn(n,()=>{tool=id;ui()},tool===id?'on':'')));
- const o=$('mopts');
- if(typeof tool==='number')o.replaceChildren(el('small',{textContent:'太さ'}),...[[.5,'細'],[1,'中'],[2,'太'],[3.5,'特大']].map(([v,n])=>btn(n,()=>{brush=v;ui()},brush===v?'on':'')));
- else if(tool==='place')o.replaceChildren(...Object.entries(MK.KINDS).map(([id,k])=>btn(k.n,()=>{kind=id;ui()},kind===id?'on':'')),btn('ばらまく',()=>{scatter=!scatter;ui()},scatter?'on':''),btn('半透明',()=>{see=!see;ui();draw()},see?'on':''));
- else o.replaceChildren(el('small',{textContent:{drag:'物を指でつまんで動かす',del:'消したい物をなぞる',start:'主人公の開始位置をタップ',pan:'指1本で画面を動かす'}[tool]}))}
+ $('mmodes').replaceChildren(...MODES.map(([id,n,t])=>btn(n,()=>{if(modeOf()!==id)tool=t;ui()},modeOf()===id?'on':'')));
+ const pick=(n,v,cur,set)=>btn(n,()=>{set(v);ui();draw()},cur===v?'on':''),grid=(c,...k)=>el('div',{className:'grid g'+c},...k),T=(n,v)=>pick(n,v,tool,x=>tool=x),o=$('mopts');
+ if(modeOf()==='paint')o.replaceChildren(grid(4,T('道',2),T('水',3),T('色草',1),T('草',0)),grid(4,...[[.5,'細'],[1,'中'],[2,'太'],[3.5,'特大']].map(([v,n])=>pick(n,v,brush,x=>brush=x))));
+ else if(modeOf()==='put')o.replaceChildren(grid(3,...Object.entries(MK.KINDS).map(([id,k])=>pick(k.n,id,kind,x=>kind=x))),grid(2,btn('ばらまく',()=>{scatter=!scatter;ui()},scatter?'on':''),btn('木を半透明',()=>{see=!see;ui();draw()},see?'on':'')));
+ else o.replaceChildren(grid(3,T('動かす','drag'),T('消す','del'),T('開始位置','start')),el('small',{style:'text-align:center',textContent:{drag:'物を指でつまんで動かす',del:'消したい物をなぞる',start:'主人公が立つ場所をタップ'}[tool]}))}
 const snap=()=>({mask:M.mask.slice(),objects:M.raw.objects.map(o=>({...o})),start:{...M.raw.start}});
 function back(){const h=hist.pop();if(!h)return;M.mask=h.mask;M.raw.objects=h.objects;M.raw.start=h.start;redraw();draw();put()}
 const inMap=(x,z)=>x>=0&&z>=0&&x<=MK.W&&z<=MK.H;
@@ -60,9 +62,11 @@ cv.onpointermove=e=>{if(!pts.has(e.pointerId))return;const p=pos(e);pts.set(e.po
 cv.onpointerup=cv.onpointercancel=e=>{const p=pts.get(e.pointerId);pts.delete(e.pointerId);if(pts.size<2)gest=null;if(pts.size)return;
  if(st&&st.before){if(tool==='place'&&!scatter&&p&&e.type==='pointerup'&&Math.hypot(p[0]-st.start[0],p[1]-st.start[1])<10){const[x,z]=world(p);if(inMap(x,z))place(x,z)}
   hist.push(st.before);if(hist.length>30)hist.shift();put();draw()}st=null;multi=false};
-$('mback').onclick=()=>{flush();show('proj')};
-$('mtest').onclick=async()=>{pack();const d={};try{Object.assign(d,JSON.parse(localStorage.getItem('yoi_art')||'{}'))}catch(e){}
- applyArt(d);try{localStorage.setItem('yoi_art',JSON.stringify(d));localStorage.setItem('yoi_mapdata',JSON.stringify(M.raw))}catch(e){alert('マップに反映できませんでした');return}await flush();location.href='game.html?map=custom'};
+$('mback').onclick=()=>{flush();tab='maps';show('proj')};
+$('mundo').onclick=back;
+window.testMap=async raw=>{const d={};try{Object.assign(d,JSON.parse(localStorage.getItem('yoi_art')||'{}'))}catch(e){}
+ applyArt(d);try{localStorage.setItem('yoi_art',JSON.stringify(d));localStorage.setItem('yoi_mapdata',JSON.stringify(raw))}catch(e){alert('マップに反映できませんでした');return}await flush();location.href='game.html?map=custom'};
+$('mtest').onclick=()=>{pack();testMap(M.raw)};
 $('mmenu').onclick=()=>{const name=el('input',{value:M.raw.name});name.onchange=()=>{M.raw.name=name.value||M.raw.name;save();ui()};
  const go=m=>{close();openMap(m.id)};
  modal(field('名前',name),el('b',{textContent:'マップ一覧'}),...P.maps.map(m=>btn(m.name,()=>go(m),m.id===M.raw.id?'on':'')),
